@@ -63,6 +63,7 @@ jobs:
         run: |
           python3 tests/manual/test_orb_fallback.py -v
           python3 tests/manual/test_item_page.py -v
+          python3 tests/manual/test_about_menu.py -v
 
       - name: Credential transport guards
         run: python3 -m unittest discover -s scripts/tests -p test_release_credentials.py -v

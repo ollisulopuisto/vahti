@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.7.33",
+    "date": "2026-11-30",
+    "title": "About Vahti",
+    "summary": "The Vahti menu now starts with About Vahti.",
+    "notes": [
+      "It opens the standard macOS About panel with the app name, icon and version."
+    ]
+  },
+  {
     "version": "0.7.32",
     "date": "2026-11-25",
     "title": "Search without a system shortcut clash",

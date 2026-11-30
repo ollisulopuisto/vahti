@@ -110,7 +110,7 @@ final class Viewer: NSObject, NSWindowDelegate {
       m.target = target
       return m
     }
-    submenu("Vahti", [item("Settings…", #selector(showSettings), ",", target: self), .separator(), item("Hide Vahti", #selector(NSApplication.hide(_:)), "h"), item("Quit Vahti", #selector(quit), "q", target: self)])
+    submenu("Vahti", [item("About Vahti", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), .separator(), item("Settings…", #selector(showSettings), ",", target: self), .separator(), item("Hide Vahti", #selector(NSApplication.hide(_:)), "h"), item("Quit Vahti", #selector(quit), "q", target: self)])
     submenu("Edit", [
       item("Undo", Selector(("undo:")), "z"), item("Redo", Selector(("redo:")), "Z"), .separator(),
       item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),

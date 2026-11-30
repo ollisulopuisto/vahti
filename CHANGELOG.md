@@ -7,6 +7,11 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 
 ## [Unreleased]
 
+## [0.7.33] - 2026-11-30
+
+### Added
+- "About Vahti" is the first item in the Vahti menu and opens the standard macOS About panel with the app name, icon and version.
+
 ## [0.7.32] - 2026-11-25
 
 ### Fixed
