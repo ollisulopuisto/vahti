@@ -100,6 +100,7 @@ export async function sendCard(db, id, { acknowledge = false, fetcher = fetch, g
     const card = tasks(db, { days: 365 }).find((x) => x.id === id)
     if (!card) throw Error('TODOIST_NO_CARD')
     if (card.source === 'todoist') throw Error('TODOIST_OWN_CARD')
+    if (card.source === 'opentodo') throw Error('TODOIST_OPENTODO_CARD')
     // The scoped card list masks completion reasons whenever any source is switched off, so the
     // transfer marker is checked against the persisted state itself - an off source can't clone a task.
     const persisted = db.prepare('select status, reason from task_state where item_id = ?').get(id)

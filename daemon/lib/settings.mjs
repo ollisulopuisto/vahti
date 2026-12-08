@@ -16,6 +16,7 @@ export const SOURCES = [
   { id: 'notifications', label: 'Notifications', detail: 'Mail and other apps, from Notification Center' },
   { id: 'calendar', label: 'Calendar' },
   { id: 'todoist', label: 'Todoist', detail: 'Your active Todoist tasks, read from your own iCal calendar feed. Completed tasks stay as history' },
+  { id: 'opentodo', label: 'OpenTodo', detail: 'Your active tasks from your own OpenTodo server, read-only with an API token you paste in Setup. Completed tasks stay as history' },
   { id: 'reminders', label: 'Your reminders', detail: 'Your own reminders with a date, from Reminders. Vahti ticks one off there once it sees it done' },
   { id: 'calls', label: 'Calls' },
   { id: 'ai', label: 'Claude and Codex sessions' },

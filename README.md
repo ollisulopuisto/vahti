@@ -48,7 +48,7 @@ install a newer build deliberately rather than relying on an update prompt.
   Calendar, notifications, browser history, downloads, Git work, local AI sessions,
   clipboard/app activity and chat text available through Accessibility. What can
   actually be collected depends on installed apps, their data and permissions.
-- **Optional integrations:** Gmail, Todoist, local Postilaatikko mail cache,
+- **Optional integrations:** Gmail, Todoist, OpenTodo (your own server, read-only with an API token), local Postilaatikko mail cache,
   Solmu's local reader and explicitly configured MCP read tools. Todoist is
   read through your own calendar feed; with an API token saved in Setup, one
   click also sends a card to your Todoist Inbox. You are warned once before

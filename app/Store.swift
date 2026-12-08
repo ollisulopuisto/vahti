@@ -285,6 +285,9 @@ struct Settings: Decodable {
   var todoistError: String? = nil
   // The once-only first-send warning for the Todoist API has been acknowledged.
   var todoistSendWarned: Bool? = nil
+  // An OpenTodo server and API token are saved on this Mac; neither comes back from the daemon.
+  var opentodo: Bool? = nil
+  var opentodoError: String? = nil
 }
 
 // Model connections expose only whether a saved key exists; the key never comes back from the daemon.
@@ -400,7 +403,7 @@ enum Page: String, CaseIterable, Identifiable {
 let sourceNames = [
   "vahti": "Vahti", "whatsapp": "WhatsApp", "imessage": "iMessage", "calls": "Calls", "calendar": "Calendar", "browser": "Web", "downloads": "Downloads",
   "mcp": "MCP", "mail": "Mail", "notifications": "Notifications", "clipboard": "Copied", "apps": "Apps", "screen": "On screen", "ai": "AI chats", "git": "Code",
-  "solmu": "Solmu", "discord": "Discord", "chat": "Chats", "social": "Threads and X", "todoist": "Todoist",
+  "solmu": "Solmu", "discord": "Discord", "chat": "Chats", "social": "Threads and X", "todoist": "Todoist", "opentodo": "OpenTodo",
 ]
 func sourceName(_ s: String) -> String { sourceNames[s] ?? s }
 let isoDay: DateFormatter = { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f }()
@@ -772,6 +775,22 @@ final class Store {
     struct Reply: Decodable { let ok: Bool; let todoist: Bool? }
     let reply: Reply? = await post("/api/todoist", ["disconnect": true])
     if reply?.ok == true { settings?.todoist = reply?.todoist }
+  }
+
+  // The server address and API token go to the daemon once and are stored owner-only on this Mac; the fields clear either way.
+  // Returns nil on success, else the daemon's reason.
+  func connectOpentodo(server: String, token: String) async -> String? {
+    struct Reply: Decodable { let ok: Bool; let opentodo: Bool?; let error: String? }
+    let reply: Reply? = await post("/api/opentodo", ["server": server, "apiToken": token])
+    settings?.opentodo = reply?.opentodo
+    if reply?.ok == true { return nil }
+    return reply?.error ?? "That didn't work. Check the server address and the API token."
+  }
+
+  func disconnectOpentodo() async {
+    struct Reply: Decodable { let ok: Bool; let opentodo: Bool? }
+    let reply: Reply? = await post("/api/opentodo", ["disconnect": true])
+    if reply?.ok == true { settings?.opentodo = reply?.opentodo }
   }
 
   func setSource(_ id: String, on: Bool) {

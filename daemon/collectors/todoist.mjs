@@ -14,7 +14,7 @@ const tzOffset = (ts, tz) => {
 // A wall-clock time in the owner's timezone, as a UTC instant. The offset is resolved at the
 // candidate instant and iterated until the wall time matches, so daylight transitions don't drift
 // the result; a nonexistent or duplicated wall time lands on the nearest consistent instant.
-const wallToUtc = (y, mo, d, h, mi, tz) => {
+export const wallToUtc = (y, mo, d, h, mi, tz) => {
   const wall = Date.UTC(y, mo - 1, d, h, mi)
   try {
     let candidate = wall + tzOffset(wall, tz)

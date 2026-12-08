@@ -32,6 +32,7 @@ import { excludedCalendars, isOff, myReminders, off, SOURCES, setCalendarInclude
 import { listCalendars } from '../collectors/calendar.mjs'
 import { NeedsAccess } from '../collectors/util.mjs'
 import { remove as removeItems } from './privacy.mjs'
+import { connectOpentodo, disconnectOpentodo, opentodoConnected } from './opentodo.mjs'
 import { connectTodoist, disconnectTodoist, todoistConnected } from './todoist.mjs'
 import { sendCard as sendCardToTodoist, sendWarned as todoistSendWarned } from './todoist-send.mjs'
 import { markTask, donePage, brief, briefText, dayRange, icsFor, isoDay, plusDays, tasks, today } from './tasks.mjs'
@@ -251,6 +252,8 @@ export function serve(db, { install, port = config.port } = {}) {
           sources: SOURCES.map((s) => ({ ...s, on: s.id === 'reminders' ? myReminders() : !isOff(s.id), count: counts[s.id] || 0 })),
           claudeCheck: config.claudeCheck === true, claude: !!CLAUDE, online: config.online === true,
           todoist: todoistConnected(),
+          opentodo: opentodoConnected(),
+          opentodoError: db.prepare("select error from runs where source = 'opentodo' and ok = 0").get()?.error ?? null,
           todoistError: db.prepare("select error from runs where source = 'todoist' and ok = 0").get()?.error ?? null,
           // Whether the once-only first-send warning for the Todoist API has been acknowledged.
           todoistSendWarned: todoistSendWarned(),
@@ -294,6 +297,25 @@ export function serve(db, { install, port = config.port } = {}) {
           return
         } catch (error) { return json(res, { ok: false, error: String(error.message || 'Could not connect.').slice(0, 300) }, 400) }
       }
+      // The owner's own OpenTodo server URL and API token, entered in the app's Setup. Validated with one
+      // read of /api/v1/me, written to a private file and never echoed, logged or returned.
+      if (url.pathname === '/api/opentodo' && post) {
+        if (requestBody.length > 2000) return json(res, { ok: false, error: 'Request too large.' }, 400)
+        try {
+          const input = JSON.parse(requestBody || '{}')
+          if (input.disconnect === true) { disconnectOpentodo(); return json(res, { ok: true, opentodo: false }) }
+          await connectOpentodo({ server: input.server, token: input.apiToken })
+          return json(res, { ok: true, opentodo: true })
+        } catch (error) {
+          const known = {
+            OPENTODO_SERVER_INVALID: 'That server address isn\u2019t usable. Use the https address of your OpenTodo server.',
+            OPENTODO_TOKEN_INVALID: 'That doesn\u2019t look like an OpenTodo API token. Create one in OpenTodo Settings, Integrations, API tokens.',
+            OPENTODO_TOKEN_REFUSED: 'OpenTodo refused that token. Check it and try again.',
+            OPENTODO_ENCRYPTED: 'This OpenTodo account uses end-to-end encryption, so Vahti cannot read its tasks.',
+          }
+          return json(res, { ok: false, error: known[error?.message] || 'The server could not be reached. Check the address and connection and try again.' }, 400)
+        }
+      }
       // The owner's own Todoist iCal feed URL, entered in the app's Setup. The URL is validated, written
       // to a private file and never echoed, logged or returned.
       if (url.pathname === '/api/todoist' && post) {
@@ -323,6 +345,7 @@ export function serve(db, { install, port = config.port } = {}) {
         } catch (error) {
           const known = {
             TODOIST_NO_CARD: 'That card is no longer on the list.',
+            TODOIST_OPENTODO_CARD: 'That card came from OpenTodo, so it is already on your task list.',
             TODOIST_OWN_CARD: 'That card came from Todoist, so it is already there.',
             TODOIST_ALREADY_SENT: 'That card was already sent to Todoist.',
             TODOIST_EMPTY_CARD: 'That card has no title to send.',

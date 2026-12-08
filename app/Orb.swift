@@ -2390,12 +2390,12 @@ struct ItemPage: View {
               infoRequest += 1
             })
           // Preserve #62's existing export/claim/calendar paths without making them triage decisions.
-          if card.source != "todoist" || card.maybe?.on == true || card.card == "appointment" {
+          if (card.source != "todoist" && card.source != "opentodo") || card.maybe?.on == true || card.card == "appointment" {
             HStack(spacing: 12) {
               if card.maybe?.on == true { Button("Mine") { decide("mine") }.buttonStyle(.borderless) }
               if card.card == "appointment" { AppointmentCalendarButton(card: card) }
               Spacer(minLength: 0)
-              if card.source != "todoist" { TodoistSendButton(card: card, finished: back, prominent: false, onSendingChanged: { exporting = $0 }) }
+              if card.source != "todoist" && card.source != "opentodo" { TodoistSendButton(card: card, finished: back, prominent: false, onSendingChanged: { exporting = $0 }) }
             }.controlSize(.small).disabled(decision.busy)
           }
         }
