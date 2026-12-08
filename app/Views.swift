@@ -531,6 +531,7 @@ struct TodoistSendButton: View {
 
   private var unavailable: String? {
     if card.source == "todoist" { return "This task is already in Todoist." }
+    if card.source == "opentodo" { return "This task is already in OpenTodo." }
     if card.maybe?.on == true { return "Choose Mine before sending this card." }
     if !store.todoistWrite { return "Save a Todoist API token in Setup to send cards." }
     return nil
@@ -1356,6 +1357,9 @@ struct SetupView: View {
   @State private var todoistError: String? = nil
   @State private var todoistToken = ""
   @State private var todoistTokenError: String? = nil
+  @State private var opentodoServer = ""
+  @State private var opentodoToken = ""
+  @State private var opentodoError: String? = nil
 
   @State private var tab = SetupTab.permissions
   @State private var profileBaseline: Profile?
@@ -1447,6 +1451,35 @@ struct SetupView: View {
         if settings.sources.first(where: { $0.id == "calendar" })?.on == true {
           calendarsPanel
         }
+    }
+    Panel(title: "OpenTodo", footer: "Your active tasks, read-only from your own OpenTodo server every few minutes. Create a read-only API token in OpenTodo Settings, Integrations, API tokens. The address and token are stored only on this Mac. Encrypted accounts can't be read.") {
+      if store.settings?.opentodo == true {
+        row("Read tasks", "Server connected.", symbol: "checklist") {
+          Button("Disconnect") { Task { await store.disconnectOpentodo() } }.buttonStyle(TextButton())
+        }
+        if let error = store.settings?.opentodoError {
+          Text("The last read failed: \(error)").font(.vahtiSmall).foregroundStyle(Vahti.dim).fixedSize(horizontal: false, vertical: true)
+        }
+      } else {
+        VStack(alignment: .leading, spacing: 8) {
+          HStack(spacing: 10) {
+            Image(systemName: "checklist").foregroundStyle(Vahti.dim).frame(width: 28, height: 28)
+            TextField("OpenTodo server, https://...", text: $opentodoServer).textFieldStyle(.plain).font(.vahtiBody)
+          }
+          HStack(spacing: 10) {
+            Image(systemName: "key").foregroundStyle(Vahti.dim).frame(width: 28, height: 28)
+            SecureField("OpenTodo API token", text: $opentodoToken).textFieldStyle(.plain).font(.vahtiBody)
+            Button("Connect") {
+              Task {
+                if let error = await store.connectOpentodo(server: opentodoServer.trimmingCharacters(in: .whitespaces), token: opentodoToken.trimmingCharacters(in: .whitespacesAndNewlines)) { opentodoError = error }
+                else { opentodoError = nil; opentodoServer = ""; opentodoToken = "" }
+              }
+            }.buttonStyle(PillButton()).disabled(opentodoServer.trimmingCharacters(in: .whitespaces).isEmpty || opentodoToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+          }
+        }
+        .padding(.vertical, 13)
+        if let opentodoError { Text(opentodoError).font(.vahtiSmall).foregroundStyle(Vahti.dim).fixedSize(horizontal: false, vertical: true) }
+      }
     }
     Panel(title: "Todoist", footer: "Your active tasks, read from your own Todoist calendar feed every few minutes (Todoist Settings, Integrations, Calendar feed). The feed URL is checked once, then stored only on this Mac. Completing a task in Todoist clears its card here.") {
       if store.settings?.todoist == true {
