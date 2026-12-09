@@ -7,6 +7,11 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 
 ## [Unreleased]
 
+## [0.7.34] - 2026-12-09
+
+### Added
+- OpenTodo as an optional, read-only task source next to Todoist. Setup > OpenTodo takes your own server's address and an API token (a read-only token is enough); both are stored owner-only on this Mac, never in config.json or logs. Vahti reads your dated active tasks every five minutes over https with GET requests only, and refuses redirects. Completing or deleting a task clears its future card, and rescheduling updates it in place. Projects you keep away from assistants are not read, and end-to-end encrypted accounts are refused. Send to Todoist is not offered for OpenTodo cards.
+
 ## [0.7.33] - 2026-11-30
 
 ### Added
