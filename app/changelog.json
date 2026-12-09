@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.7.34",
+    "date": "2026-12-09",
+    "title": "OpenTodo tasks",
+    "summary": "Vahti can read your dated tasks from your own OpenTodo server.",
+    "notes": [
+      "Connect it in Setup > OpenTodo with the server address and a read-only API token. Both stay on this Mac.",
+      "Completing or deleting a task in OpenTodo clears its card here. Projects hidden from assistants and encrypted accounts are not read."
+    ]
+  },
+  {
     "version": "0.7.33",
     "date": "2026-11-30",
     "title": "About Vahti",
