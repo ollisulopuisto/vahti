@@ -1,27 +1,33 @@
+import AppKit
 import SwiftUI
 
-// Flat and quiet, after CodeNotch (github.com/vinzdg/codenotch, MIT): near-black greys, cards that are just a lighter
-// fill with no rim or shadow, plain icons, Apple's own system font at a Mac app's sizes, and text in white at a few
-// stepped opacities instead of system greys. Semibold only for page titles and card titles; everything else regular
+// Flat and quiet, after CodeNotch (github.com/vinzdg/codenotch, MIT), on the Selkeä design system's tokens: near-black
+// greys, cards that are just a lighter fill with no rim or shadow, plain icons, Apple's own system font at a Mac app's
+// sizes, and text in Selkeä's three text levels. Semibold only for page titles and card titles; everything else regular
 // or medium.
 enum Vahti {
   static let peri = Color(red: 0.557, green: 0.608, blue: 0.890)       // #8e9be3
   static let periLight = Color(red: 0.690, green: 0.725, blue: 0.957)  // a step lighter, for peri on black
   static let lavender = Color(red: 0.812, green: 0.784, blue: 0.949)   // #cfc8f2
-  // White at stepped opacities: titles and the selected row, rows and body text, a page's one dim line, counts and
-  // quiet metadata.
-  static let bright = Color.white.opacity(0.95)
-  static let text = Color.white.opacity(0.78)
-  static let dim = Color.white.opacity(0.5)
-  static let faint = Color.white.opacity(0.42)
-  static let hair = Color.white.opacity(0.07)
-  static let edge = Color.white.opacity(0.09)      // the window's own edge
-  static let selected = Color.white.opacity(0.10)  // the selected row's pill
-  static let hovered = Color.white.opacity(0.05)   // a row under the pointer
-  // The window #0E0E10, the sidebar a step lighter at #161618, and a card or the message box a step above that.
-  static let page = Color(red: 0.055, green: 0.055, blue: 0.063)
-  static let sidebar = Color(red: 0.086, green: 0.086, blue: 0.094)
-  static let raised = Color(red: 0.118, green: 0.118, blue: 0.129)
+  // Text and surfaces are Selkeä's dark-theme tokens, so every text level passes WCAG AA (4.5:1) on every surface;
+  // tests/manual/test_contrast.py checks each pair. Titles and body share Selkeä's `text` and differ by size and weight.
+  static let bright = hex(0xe7ecee)  // text: titles and the selected row
+  static let text = hex(0xe7ecee)    // text: rows and body copy
+  static let dim = hex(0xaab4b9)     // text-secondary: a page's one dim line
+  static let faint = hex(0x8f9aa0)   // text-tertiary: counts and quiet metadata, still body-legible
+  static let hair = hex(0x22282c)    // border-subtle: dividers
+  static let edge = hex(0x2d3539)    // border: the window's own edge
+  static let selected = hex(0x283034)  // surface-active: the selected row's pill
+  static let hovered = hex(0x212729)   // surface-hover: a row under the pointer
+  // surface-app behind everything, surface-panel for the sidebar, surface-raised for a card, the message box and
+  // every floating panel.
+  static let page = hex(0x0f1214)
+  static let sidebar = hex(0x171b1e)
+  static let raised = hex(0x1e2327)
+
+  static func hex(_ v: UInt32) -> Color {
+    Color(red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255)
+  }
 }
 
 extension Font {
@@ -38,9 +44,20 @@ extension Font {
   static let vahtiStat = Font.system(size: 20, weight: .medium).monospacedDigit()
 }
 
+// Reduce motion (System Settings, Accessibility, Display) turns off every SwiftUI animation under a window's root:
+// explicit withAnimation and implicit .animation(_:value:) alike, so views change at once. Live data still updates.
+// Applied once per hosting root, so new animations follow the setting without remembering to.
+extension View {
+  func followsReduceMotion() -> some View {
+    transaction { t in
+      if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { t.animation = nil; t.disablesAnimations = true }
+    }
+  }
+}
+
 // A card: a flat, slightly lighter fill with rounded corners. No rim, no gradient, no shadow.
 extension View {
-  func surface(radius: CGFloat = 16) -> some View {
+  func surface(radius: CGFloat = 10) -> some View {
     background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color.white.opacity(0.045)))
   }
 }
@@ -110,11 +127,11 @@ struct CardStack<Front: View>: View {
 
   var body: some View {
     front()
-      .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Vahti.raised))
+      .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Vahti.raised))
       .background(alignment: .bottom) {
         ZStack(alignment: .bottom) {
           ForEach(Array((0..<min(behind, 2)).reversed()), id: \.self) { i in
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
               .fill(Color(white: 0.17 - Double(i) * 0.02))
               .frame(height: 40)
               .padding(.horizontal, CGFloat(i + 1) * 14)
@@ -224,7 +241,7 @@ struct Stat: View {
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(16)
-    .surface(radius: 14)
+    .surface(radius: 10)
   }
 }
 
@@ -386,8 +403,14 @@ struct WorkingLine: View {
 // A band of light that passes over its content every couple of seconds, so waiting reads as working.
 struct Shimmer: ViewModifier {
   @State private var phase: CGFloat = -0.6
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  func body(content: Content) -> some View {
+  // With Reduce motion the band does not run: the content shows plainly and the caller's words say it is working.
+  @ViewBuilder func body(content: Content) -> some View {
+    if reduceMotion { content } else { shimmering(content) }
+  }
+
+  private func shimmering(_ content: Content) -> some View {
     content
       .mask(
         LinearGradient(stops: [.init(color: .black.opacity(0.45), location: 0), .init(color: .black, location: 0.5), .init(color: .black.opacity(0.45), location: 1)],

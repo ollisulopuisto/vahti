@@ -172,10 +172,10 @@ struct FindView: View {
     .frame(width: 680)
     // Clipped to its own corners, like the panel, with the shadow drawn here so it always has the bar's shape: the
     // window's own shadow kept an old outline and the rows ran into square corners.
-    .blackGlass(radius: 18)
-    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    .raisedSurface(radius: 10)
+    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     // A click on the bar stays in it; one in the clear window around it is a click elsewhere, and closes the bar.
-    .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     .onTapGesture { focused = true }
     .shadow(color: .black.opacity(0.45), radius: 28, y: 14)
     // The window never resizes (it did, in steps, while the bar grew smoothly, and the bar seemed to fly): it's tall
