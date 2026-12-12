@@ -90,7 +90,7 @@ test('a banner with no mail behind it stays a task', (t) => {
   assert.equal(db.prepare("select is_task from tags where item_id = 'banner'").get().is_task, 1)
 })
 
-test('the tagger folds a banner whose mail it already has, and reads a banner with no mail behind it', async (t) => {
+test('the tagger still reads a banner when the mailbox copy is not tagged as a task', async (t) => {
   const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs')
   const { tmpdir } = await import('node:os')
   const { join } = await import('node:path')
@@ -119,7 +119,7 @@ test('the tagger folds a banner whose mail it already has, and reads a banner wi
   }
   await tagPending(db, { limit: 20 })
   const banner = db.prepare("select t.model from tags t join items i on i.id = t.item_id where i.id like 'notifications:roof%'").get()
-  assert.equal(banner.model, 'twin')
+  assert.notEqual(banner.model, 'twin', 'a non-task mailbox copy cannot suppress the banner')
   assert.ok(asked.some((q) => q.includes('water bill')), 'a banner whose mail Vahti does not hold is still read')
   assert.ok(asked.some((q) => q.includes('Roof repair invoice')), 'the mail itself is read')
 })
