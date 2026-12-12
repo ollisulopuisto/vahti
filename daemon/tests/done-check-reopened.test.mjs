@@ -9,7 +9,7 @@ writeFileSync(join(dir, 'config.json'), JSON.stringify({ me: 'Sam', languages: [
 after(() => rmSync(dir, { recursive: true, force: true }))
 const { open, addItems, now } = await import('../lib/db.mjs')
 const { tasks, markTask } = await import('../lib/tasks.mjs')
-const { evidence, evidenceUntil, resolvePending } = await import('../lib/resolve.mjs')
+const { evidence, evidenceUntil, resolvePending, recordCompletion } = await import('../lib/resolve.mjs')
 const { modelFixture } = await import('./model-fixture.mjs')
 await modelFixture({ decision: false })
 
@@ -88,4 +88,36 @@ test('a one-to-one Solmu promise also counts mail with that person, a group does
   addItems(db, [mail('solmu-mail', now() - 3600, 'Šaljem ponudu, fakturu nakon uplate.')])
   assert.ok(evidence(db, single).some(l => l.line.includes('fakturu nakon uplate')))
   assert.ok(!evidence(db, group).some(l => l.line.includes('fakturu nakon uplate')))
+})
+
+test('a reopened card is not closed again by the commit that was already judged before the reopen', async t => {
+  const db = open(':memory:'); t.after(() => db.close())
+  const ts = now() - DAY
+  addItems(db, [{ id: 'fix', source: 'whatsapp', thread: 'Nika Horvat', sender: 'Sam', fromMe: true, ts, text: 'I will fix the export bug' },
+    { id: 'commit', source: 'git', thread: 'vahti', sender: 'Sam', fromMe: true, ts: ts + 600, text: 'Fix the export bug', url: 'https://github.com/o/r/commit/abc123' }])
+  const id = db.prepare("select id from items where id like 'fix%'").get().id
+  db.prepare("insert into tags(item_id,is_task,summary,due,card,model,tagged_at) values (?,1,'Fix the export bug',?,'promise','fixture',?)").run(id, date(ts), ts)
+  markTask(db, id, 'open')
+  db.prepare('update task_state set changed_at = ? where item_id = ?').run(now() - 3600, id)
+  const original = globalThis.fetch; t.after(() => { globalThis.fetch = original })
+  const prompts = []
+  globalThis.fetch = async (url, options) => {
+    if (String(url).endsWith('/api/version')) return new Response('{}')
+    prompts.push(JSON.stringify(JSON.parse(options.body).messages))
+    return new Response(JSON.stringify({ message: { content: JSON.stringify({ done: false, commit: 1, fixes: true }) } }))
+  }
+  await resolvePending(db, 4, { now: true })
+  assert.ok(!prompts.some(p => p.includes('Commits in the hour after')), 'the pre-reopen commit is not offered again')
+  assert.equal(db.prepare('select status from task_state where item_id = ?').get(id).status, 'open')
+})
+
+test('a reminder reopened here stays open until Reminders hears about it', t => {
+  const db = open(':memory:'); t.after(() => db.close())
+  const ts = now() - DAY
+  addItems(db, [{ id: 'reminders:r1', source: 'reminders', thread: 'Reminders', sender: 'Sam', fromMe: true, ts, text: 'Pay the invoice' }])
+  const id = db.prepare("select id from items where id like 'reminders:%'").get().id
+  db.prepare("insert into tags(item_id,is_task,summary,due,card,model,tagged_at) values (?,1,'Pay the invoice',?,'todo','fixture',?)").run(id, date(ts), ts)
+  markTask(db, id, 'open')
+  recordCompletion(db, { id, card: 'todo', source: 'reminders' }, null, 'Looks done: evidence')
+  assert.equal(db.prepare('select status from task_state where item_id = ?').get(id).status, 'open')
 })

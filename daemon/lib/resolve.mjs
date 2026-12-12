@@ -325,10 +325,12 @@ function mergedPr(url) {
   return prs.find((p) => p.merged_at) || null
 }
 
-export async function hint(db, task) {
+// `after`: when the owner reopened the card. A commit from before then was already seen and judged not enough.
+export async function hint(db, task, after = 0) {
   // A code commit cannot prove payment.
   if (!FIXABLE.has(task.card) || task.amount || /^(attend|join|meet|go|call|pay)\b/i.test(task.summary || '')) return null
-  const commits = db.prepare("select thread, text, url, ts, meta from items where source = 'git' and ts > ? and ts < ? order by ts limit 12").all(task.ts, task.ts + 3600)
+  const commits = db.prepare("select thread, text, url, ts, meta from items where source = 'git' and ts > ? and ts < ? order by ts limit 12")
+    .all(Math.max(task.ts, after), task.ts + 3600)
   if (!commits.length) return null
   const before = contextFor(db, burstOf(db, task).start, BEFORE).map((c) => `[${c.time}] ${c.from}: ${String(c.text).replace(/\s+/g, ' ').slice(0, 160)}`)
   const chat = `Chat:\n${before.join('\n')}\nPromise: ${String(task.text || '').replace(/\s+/g, ' ')}`
@@ -351,9 +353,12 @@ export function recordCompletion(db, task, proof, reason, url = null) {
   // Git author text is forgeable. Only existing trusted message paths can authorize completion.
   const origin = proof?.owner === true && ['chat', 'vahti'].includes(proof.kind) && matchesCompletedTask(task, proof.text, proof.record?.recipients?.to || []) ? 'owner-message' : null
   const status = !ownerCreated(task) && origin ? 'handled' : 'looks_done'
+  // A card the owner reopened can close again on new evidence, except a reminder: Reminders is its source of truth, and
+  // a reopen not yet sent back there would otherwise be read as "ticked off" on the next sync and close for good.
   return db.prepare(`insert into task_state (item_id, status, changed_at, reason, url, completion_origin)
     values (?, ?, ?, ?, ?, ?) on conflict(item_id) do update set status = excluded.status, changed_at = excluded.changed_at,
-      reason = excluded.reason, url = excluded.url, completion_origin = excluded.completion_origin where task_state.status = 'open'`)
+      reason = excluded.reason, url = excluded.url, completion_origin = excluded.completion_origin
+      where task_state.status = 'open' and task_state.item_id not like 'reminders:%'`)
     .run(task.id, status, now(), reason, url, status === 'looks_done' ? null : origin)
 }
 
@@ -410,7 +415,7 @@ export async function resolvePending(db, limit = 4, { answered = false, now: ask
       recordCompletion(db, t, null, `Looks done: ${String(verdict.why || 'Model verdict without verified evidence').slice(0, 200)}`)
       resolved++
     } else {
-      const h = await hint(db, t).catch(() => null)
+      const h = await hint(db, t, reopened).catch(() => null)
       if (h?.done) {
         recordCompletion(db, t, null, `Looks done: ${h.done}`.slice(0, 300), h.url || null)
         resolved++
