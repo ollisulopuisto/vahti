@@ -391,9 +391,11 @@ export async function tagPending(db, { limit = 25 } = {}) {
   // tagged once: a copy of one already tagged isn't, so a task marked done can't come back as new.
   const copy = db.prepare(`select 1 from items i join tags t on t.item_id = i.id where i.source = ? and coalesce(i.thread, '') = ?
     and i.ts between ? and ? and i.text = ? and i.id != ? limit 1`)
+  const taggedMailTask = db.prepare("select 1 from tags where item_id = ? and is_task = 1")
   for (const item of items) {
-    // A banner of a message Vahti reads in full elsewhere (a Discord channel, a mailbox) is left to that copy.
-    if (discordCopy(db, item) || mailCopy(db, item)) {
+    // Keep a mail banner until its mailbox copy is actually a task.
+    const mail = mailCopy(db, item)
+    if (discordCopy(db, item) || (mail && taggedMailTask.get(mail.id))) {
       save.run({ item_id: item.id, ...none, summary: '', model: 'twin', tagged_at: now(), said: null })
       tagged++
       continue
