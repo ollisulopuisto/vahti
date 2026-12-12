@@ -29,6 +29,8 @@ struct IslandGoal: Equatable {
   var glowOn = true
   var glowLevel: Float = 0.6
   var glowPulse = Date.distantPast
+  // Reduce motion is on: the outline and orb take each new shape at once instead of springing to it.
+  var still = false
   // The orb's middle in screen points from the top left, for the highlight that leans toward the pointer.
   var center = CGPoint.zero
   var light = SIMD3<Float>(0, 0, 0)
@@ -255,7 +257,8 @@ final class IslandRenderer: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
     ]
     var moving = false
     for (path, to) in targets {
-      if started { moving = self[keyPath: path].step(to: to, dt) || moving } else { self[keyPath: path].value = to }
+      if started && !g.still { moving = self[keyPath: path].step(to: to, dt) || moving }
+      else { self[keyPath: path].value = to; self[keyPath: path].velocity = 0 }
     }
     started = true
     var hoverAge = 0.0
@@ -265,8 +268,13 @@ final class IslandRenderer: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
       if inside && !hoverWasInside { hoverEnteredAt = now }
       hoverWasInside = inside
       hoverAge = hoverEnteredAt.map { now - $0 } ?? 100
-      moving = hoverAmount.step(to: inside ? 1 : 0, dt) || moving
-      moving = pressAmount.step(to: inside && g.pressed ? 1 : 0, dt) || moving
+      if g.still {
+        hoverAmount = Spring(value: inside ? 1 : 0, response: hoverAmount.response, damping: hoverAmount.damping)
+        pressAmount = Spring(value: inside && g.pressed ? 1 : 0, response: pressAmount.response, damping: pressAmount.damping)
+      } else {
+        moving = hoverAmount.step(to: inside ? 1 : 0, dt) || moving
+        moving = pressAmount.step(to: inside && g.pressed ? 1 : 0, dt) || moving
+      }
     }
     var l = light ?? g.light
     l += (g.light - l) * Float(min(1, dt * 1.4))

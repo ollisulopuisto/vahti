@@ -289,7 +289,7 @@ struct UpdateView: View {
     .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 10)
     .frame(width: 320, alignment: .leading)
     .onHover(perform: hovered)
-    .blackGlass(radius: 16)
+    .raisedSurface(radius: 10)
     .modifier(CardMotion(model: model))
   }
 

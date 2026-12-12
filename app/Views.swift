@@ -633,7 +633,7 @@ struct CardRow: View {
       }
     }
     .background(alignment: .center) {
-      if store.selected?.id == card.id && !hero { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Glass.selected).padding(.horizontal, -10) }
+      if store.selected?.id == card.id && !hero { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Glass.selected).padding(.horizontal, -10) }
     }
     .contentShape(Rectangle())
     .onTapGesture { store.select(store.selected?.id == card.id ? nil : card) }
@@ -823,7 +823,7 @@ struct ChatMessages: View {
       Spacer(minLength: compact ? 30 : 90)
       Text(q).font(.system(size: size)).textSelection(.enabled)
         .padding(.horizontal, 16).padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Vahti.raised))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Vahti.raised))
     }
   }
 
@@ -883,7 +883,7 @@ struct Composer: View {
       }
     }
     .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 12)
-    .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Vahti.raised))
+    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Vahti.raised))
     .contentShape(Rectangle())
     .onTapGesture { focused = true }
     .task { try? await Task.sleep(for: .milliseconds(250)); focused = true }
@@ -1011,8 +1011,8 @@ struct Bubble: View {
         Text(markdown(message.text ?? ""))
           .textSelection(.enabled)
           .padding(.horizontal, 10).padding(.vertical, 6)
-          .background(RoundedRectangle(cornerRadius: 12).fill(message.from_me ? Color.accentColor.opacity(0.22) : Color.secondary.opacity(0.14)))
-          .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(message.picked ? Color.orange : .clear, lineWidth: 1.5))
+          .background(RoundedRectangle(cornerRadius: 10).fill(message.from_me ? Color.accentColor.opacity(0.22) : Color.secondary.opacity(0.14)))
+          .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(message.picked ? Color.orange : .clear, lineWidth: 1.5))
         Text(timeLabel(message.ts)).font(.caption2).foregroundStyle(.tertiary)
       }
       if !message.from_me { Spacer(minLength: 40) }
@@ -1265,7 +1265,7 @@ struct VaultView: View {
     }
     .padding(18)
     .frame(maxWidth: .infinity, alignment: .topLeading)
-    .surface(radius: 16)
+    .surface(radius: 10)
   }
 
   private func never(_ symbol: String, _ text: String) -> some View {
