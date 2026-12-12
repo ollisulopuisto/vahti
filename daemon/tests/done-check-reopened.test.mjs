@@ -121,3 +121,12 @@ test('a reminder reopened here stays open until Reminders hears about it', t => 
   recordCompletion(db, { id, card: 'todo', source: 'reminders' }, null, 'Looks done: evidence')
   assert.equal(db.prepare('select status from task_state where item_id = ?').get(id).status, 'open')
 })
+
+test('a completion check cannot overwrite a reopen made after it took its snapshot', t => {
+  const { db, id, card } = promise(t, { age: DAY })
+  const snapshot = card()
+  assert.equal(snapshot.status, null)
+  markTask(db, id, 'open')
+  recordCompletion(db, snapshot, null, 'Looks done: earlier evidence')
+  assert.equal(card().status, 'open')
+})
