@@ -67,6 +67,7 @@ final class OrbModel: ObservableObject {
       g.glowOn = glowOn
       g.glowLevel = Float(glowLevel)
       g.glowPulse = glowPulse
+      g.still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
       g.center = CGPoint(x: center.x, y: top - center.y)
     }
   }
@@ -402,7 +403,7 @@ final class IslandHost: NSView {
         }
       }
     }
-    let host = NSHostingView(rootView: IslandView(model: model).environment(\.openURL, LinkPolicy.action))
+    let host = NSHostingView(rootView: IslandView(model: model).environment(\.openURL, LinkPolicy.action).followsReduceMotion())
     // The window never changes size, so SwiftUI mustn't report sizes to AppKit: by default every frame of the open and
     // close animation made AppKit lay the window out again, which under load cost most of the main thread.
     host.sizingOptions = []
@@ -1085,7 +1086,7 @@ final class Companion: NSObject {
     if let p = findPanel, p.isVisible { closeFind(); return }
     if findPanel == nil {
       let view = FindView(model: find, open: { [weak self] r in self?.openFound(r) }, ask: { [weak self] q in self?.askFound(q) },
-                          close: { [weak self] in self?.closeFind() })
+                          close: { [weak self] in self?.closeFind() }).followsReduceMotion()
       let host = NSHostingView(rootView: view.environment(\.openURL, LinkPolicy.action))
       host.sizingOptions = []
       let p = KeyPanel(contentRect: NSRect(origin: .zero, size: FindView.size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -1159,7 +1160,7 @@ final class Companion: NSObject {
     hideToast(intoPanel: card != nil)
     if tucks { setTucked(false) }
     if chatPanel == nil {
-      let host = NSHostingView(rootView: CompanionView(close: { [weak self] in self?.closeChat() }).environment(store).environment(\.openURL, LinkPolicy.action))
+      let host = NSHostingView(rootView: CompanionView(close: { [weak self] in self?.closeChat() }).environment(store).environment(\.openURL, LinkPolicy.action).followsReduceMotion())
       host.sizingOptions = []
       let p = KeyPanel(contentRect: NSRect(origin: .zero, size: panelSize), styleMask: [.borderless, .nonactivatingPanel, .resizable],
                        backing: .buffered, defer: false)
@@ -1195,6 +1196,8 @@ final class Companion: NSObject {
   // The panel's first fifth of a second: from 94% around the card's middle to full size, and from clear to solid. A
   // layer transform and the window's alpha, so nothing is laid out again while it runs.
   private func grow(_ p: NSPanel, from card: NSRect) {
+    // With Reduce motion the panel simply appears.
+    if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { p.alphaValue = 1; return }
     guard let view = p.contentView else { return }
     view.wantsLayer = true
     guard let layer = view.layer else { return }
@@ -1599,7 +1602,7 @@ final class Companion: NSObject {
 final class FirstClickHost: NSHostingView<AnyView> {
   convenience init<Content: View>(rootView: Content) { self.init(rootView: AnyView(rootView)) }
   required init(rootView: AnyView) {
-    super.init(rootView: AnyView(rootView.environment(\.openURL, LinkPolicy.action)))
+    super.init(rootView: AnyView(rootView.environment(\.openURL, LinkPolicy.action).followsReduceMotion()))
   }
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("Unavailable") }
@@ -1678,7 +1681,7 @@ struct DoneView: View {
     .padding(.leading, 12).padding(.trailing, 10).padding(.vertical, 10)
     .frame(width: 320, alignment: .leading)
     .onHover(perform: hovered)
-    .blackGlass(radius: 16)
+    .raisedSurface(radius: 10)
     .modifier(CardMotion(model: model))
     .onAppear {
       withAnimation(.spring(response: 0.34, dampingFraction: 0.58).delay(0.12)) { bloom = true }
@@ -1724,7 +1727,7 @@ struct NudgeView: View {
     .contentShape(Rectangle())
     .onTapGesture(perform: open)
     .onHover(perform: hovered)
-    .blackGlass(radius: 16)
+    .raisedSurface(radius: 10)
     .modifier(CardMotion(model: model))
   }
 }
@@ -1744,7 +1747,7 @@ struct TodayView: View {
     .padding(6)
     .frame(width: 330, alignment: .leading)
     .onHover(perform: hovered)
-    .blackGlass(radius: 16)
+    .raisedSurface(radius: 10)
     .modifier(CardMotion(model: model))
   }
 }
@@ -1884,8 +1887,8 @@ struct CompanionView: View {
     .onChange(of: store.showChat) { if let key = store.showChat { go(.chat(key)); store.showChat = nil } }
     // Hand-offs for the cards on the list are worked out ahead, so the menu is ready when an item opens.
     .task(id: waiting.map(\.id)) { store.warmHandoffs(waiting.map(\.id)) }
-    .blackGlass(radius: 20)
-    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+    .raisedSurface(radius: 10)
+    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
   }
 
   private func go(_ s: Screen) { withAnimation(.easeOut(duration: 0.18)) { screen = s } }
@@ -2202,7 +2205,7 @@ struct EventPage: View {
               }
               .padding(10)
               .frame(maxWidth: .infinity, alignment: .leading)
-              .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Glass.hairline, lineWidth: 0.5))
+              .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Glass.hairline, lineWidth: 0.5))
             }
             Divider().padding(.vertical, 4)
             ChatThread(key: info.id, empty: "Ask anything about this: what to bring, who it's with, what was agreed.")
@@ -2506,7 +2509,7 @@ struct ChatThread: View {
                 .font(.callout)
                 .textSelection(.enabled)
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
               ActionButtons(actions: turn.actions).padding(.top, 2)
               HStack(spacing: 8) {
                 Text(turn.from).font(.caption2).foregroundStyle(.tertiary)
@@ -2531,7 +2534,7 @@ struct ChatThread: View {
             Text(markdown(text))
               .font(.callout)
               .padding(.horizontal, 12).padding(.vertical, 8)
-              .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+              .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
             Spacer(minLength: 30)
           }
         } else {
@@ -2539,7 +2542,7 @@ struct ChatThread: View {
             VahtiMark().frame(width: 22, height: 22)
             TypingDots()
               .padding(.horizontal, 12).padding(.vertical, 10)
-              .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+              .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
             if let step = store.step[key] { WorkingLine(step: step) }
           }
           .animation(.easeOut(duration: 0.25), value: store.step[key])
@@ -2561,13 +2564,24 @@ extension ChatThread {
         .foregroundStyle(.white)
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(LinearGradient(colors: [Color(red: 0.36, green: 0.48, blue: 0.95), Color(red: 0.50, green: 0.40, blue: 0.92)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 16))
+                    in: RoundedRectangle(cornerRadius: 10))
     }
   }
 }
 
 struct TypingDots: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
   var body: some View {
+    // With Reduce motion the dots hold still at a steady middle opacity.
+    if reduceMotion {
+      HStack(spacing: 4) { ForEach(0..<3) { _ in Circle().frame(width: 6, height: 6).opacity(0.6) } }.foregroundStyle(.secondary)
+    } else {
+      dots
+    }
+  }
+
+  private var dots: some View {
     SwiftUI.TimelineView(.animation(minimumInterval: 1.0 / 30)) { ctx in
       let t = ctx.date.timeIntervalSinceReferenceDate
       HStack(spacing: 4) {

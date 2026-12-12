@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.7.35",
+    "date": "2026-12-12",
+    "title": "Easier to read, calmer to move",
+    "summary": "All text is easier to read, and Reduce motion now stops every animation.",
+    "notes": [
+      "Every text level now meets the WCAG AA contrast level on every background. Panels are solid instead of see-through, and corners are a little tighter.",
+      "With Reduce motion on in System Settings, nothing in Vahti animates. Live information still updates."
+    ]
+  },
+  {
     "version": "0.7.34",
     "date": "2026-12-09",
     "title": "OpenTodo tasks",

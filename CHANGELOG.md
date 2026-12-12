@@ -7,6 +7,16 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 
 ## [Unreleased]
 
+## [0.7.35] - 2026-12-12
+
+### Changed
+- Colours follow the Selkeä design system. Text uses Selkeä's three text levels and every level passes WCAG AA (4.5:1) on every surface; the quietest level (counts and metadata) was 4.0:1 before. A new test checks each pair.
+- Floating panels (the companion, find bar, nudges and update offer) are solid instead of a blur under a black tint, so their text contrast no longer depends on what is behind the window.
+- Corners are at most 10 px; cards and panels were 14 to 26.
+
+### Fixed
+- Reduce motion is honoured everywhere: no animated transitions, panels appear without growing, the island takes its new shape at once, and the shimmer and typing dots hold still. Live data still updates.
+
 ## [0.7.34] - 2026-12-09
 
 ### Added
