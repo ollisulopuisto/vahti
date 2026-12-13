@@ -1,5 +1,6 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -129,4 +130,45 @@ test('a completion check cannot overwrite a reopen made after it took its snapsh
   markTask(db, id, 'open')
   recordCompletion(db, snapshot, null, 'Looks done: earlier evidence')
   assert.equal(card().status, 'open')
+})
+
+test('a second reopen in the same second invalidates the earlier open snapshot', t => {
+  const { db, id, card } = promise(t, { age: DAY })
+  const instant = Date.now()
+  t.mock.method(Date, 'now', () => instant)
+  markTask(db, id, 'open')
+  const snapshot = card()
+  assert.equal(snapshot.status, 'open')
+  markTask(db, id, 'done')
+  markTask(db, id, 'open')
+  recordCompletion(db, snapshot, null, 'Looks done: earlier evidence')
+  assert.equal(card().status, 'open')
+  assert.equal(card().done_at, snapshot.done_at, 'timestamps really are identical')
+  recordCompletion(db, card(), null, 'Looks done: fresh evidence')
+  assert.equal(card().status, 'looks_done', 'unchanged fresh snapshots can still complete')
+})
+
+
+test('legacy task state keeps its data and gains a durable revision', () => {
+  const path = join(dir, 'legacy-task-revision.db')
+  const old = new DatabaseSync(path)
+  old.exec(`create table task_state (item_id text primary key, status text not null,
+    changed_at integer not null, reason text, url text, completion_origin text);
+    insert into task_state values ('old', 'open', 123, 'kept reason', 'https://example.test/', null)`)
+  old.close()
+  const state = (db) => ({ ...db.prepare("select * from task_state where item_id = 'old'").get() })
+  const db = open(path)
+  try {
+    assert.deepEqual(state(db), { item_id: 'old', status: 'open', changed_at: 123,
+      reason: 'kept reason', url: 'https://example.test/', completion_origin: null, revision: 0 })
+    db.exec("update task_state set status = 'open', changed_at = 123 where item_id = 'old'")
+    assert.equal(state(db).revision, 1)
+  } finally { db.close() }
+  const reopened = open(path)
+  try {
+    assert.equal(state(reopened).revision, 1, 'opening the migrated DB does not reset revisions')
+    assert.equal(state(reopened).changed_at, 123)
+    reopened.exec("update task_state set status = 'open' where item_id = 'old'")
+    assert.equal(state(reopened).revision, 2)
+  } finally { reopened.close() }
 })
