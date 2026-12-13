@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.7.37",
+    "date": "2026-12-13",
+    "title": "Reopened cards stay open",
+    "summary": "A card you reopen is no longer closed by a check that was already running, and busy calendars are matched faster.",
+    "notes": [
+      "If you reopen a card while Vahti is checking whether it is done, the card stays open.",
+      "Plans from chats are compared with a busy calendar faster. The same events appear as before."
+    ]
+  },
+  {
     "version": "0.7.36",
     "date": "2026-12-13",
     "title": "Lighter reading, one card per mail",
