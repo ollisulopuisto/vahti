@@ -7,6 +7,9 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Compare chat plans with calendar events faster on busy calendars, without changing which events appear.
+
 ## [0.7.36] - 2026-12-13
 
 ### Added

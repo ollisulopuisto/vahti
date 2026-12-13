@@ -175,6 +175,19 @@ export function tasks(db, { days = 14, sources, auth = authorization(sources ?? 
   return evaluated
 }
 
+// Look up the first timed calendar entry inside the inclusive 15-minute window.
+function hasNearbyEvent(times, ts) {
+  if (!times) return false
+  const start = ts - 15 * 60
+  let low = 0, high = times.length
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2)
+    if (times[mid] < start) low = mid + 1
+    else high = mid
+  }
+  return low < times.length && times[low] <= ts + 15 * 60
+}
+
 // The calendar's events, and the plans agreed in chats (plans.mjs) on those days, unless the calendar has the same
 // thing at the same time already.
 export function events(db, fromIso, toIso, { sources, auth = authorization(sources ?? null) } = {}) {
@@ -184,8 +197,16 @@ export function events(db, fromIso, toIso, { sources, auth = authorization(sourc
   const calendar = (sources && !sources.includes('calendar')) || isOff('calendar') ? []
     : db.prepare("select id, thread, ts, text, meta from items where source = 'calendar' and ts >= ? and ts < ? order by ts").all(from, to)
       .map((e) => ({ ...e, allDay: JSON.parse(e.meta || '{}').allDay, day: isoDay(e.ts) }))
-  const chats = planEvents(db, fromIso, toIso, { sources })
-    .filter((p) => !calendar.some((e) => e.day === p.day && !e.allDay && !p.allDay && Math.abs(e.ts - p.ts) <= 15 * 60))
+  let chats = planEvents(db, fromIso, toIso, { sources })
+  if (calendar.length && chats.length) {
+    const timedByDay = new Map()
+    for (const e of calendar) {
+      if (e.allDay) continue
+      if (!timedByDay.has(e.day)) timedByDay.set(e.day, [])
+      timedByDay.get(e.day).push(e.ts) // SQL's order by ts keeps each day sorted.
+    }
+    chats = chats.filter((p) => p.allDay || !hasNearbyEvent(timedByDay.get(p.day), p.ts))
+  }
   return [...calendar, ...chats].sort((a, b) => a.ts - b.ts)
 }
 
