@@ -100,7 +100,7 @@ test('the tagger still reads a banner when the mailbox copy is not tagged as a t
   const { open, addItems, now } = await import('../lib/db.mjs')
   const { modelFixture } = await import('./model-fixture.mjs')
   await modelFixture({ decision: false })
-  const { tagPending } = await import('../lib/tagger.mjs')
+  const { tagPending, firstPrompts } = await import('../lib/tagger.mjs')
   const db = open(':memory:'); t.after(() => db.close())
   const at = now() - 900
   const body = 'Please pay the attached invoice by Friday.'
@@ -110,6 +110,15 @@ test('the tagger still reads a banner when the mailbox copy is not tagged as a t
     { id: 'notifications:roof', source: 'notifications', thread: 'Spark Mail', sender: 'Borna Vuk', fromMe: false, ts: at + 20, text: `Borna Vuk (Roof repair invoice): ${body}`, meta: { app: 'com.readdle.sparkdesktop-setapp' } },
     { id: 'notifications:bill', source: 'notifications', thread: 'Spark Mail', sender: 'City Water', fromMe: false, ts: at + 40, text: 'City Water (Your bill is ready): Please pay your water bill by the end of the month.', meta: { app: 'com.readdle.sparkdesktop-setapp' } },
   ])
+  // The quick first pass follows the same rule as the full reading: a banner is left to its mail only once that mail
+  // is tagged as a task.
+  const firstIds = () => firstPrompts(db, db.prepare('select * from items').all()).map((p) => p.id)
+  assert.ok(firstIds().some((id) => id.startsWith('notifications:roof')), 'a banner whose mail is not a task yet gets a first pass')
+  assert.ok(firstIds().some((id) => id.startsWith('notifications:bill')), 'a banner with no mail behind it gets a first pass')
+  const roofMail = db.prepare("select id from items where id like 'mail:roof%'").get().id
+  db.prepare("insert into tags(item_id,is_task,summary,model,tagged_at) values (?,1,'Pay the roof repair invoice','fixture',?)").run(roofMail, now())
+  assert.ok(!firstIds().some((id) => id.startsWith('notifications:roof')), 'a banner whose mail is a task is left to that mail')
+  db.prepare('delete from tags where item_id = ?').run(roofMail)
   const asked = []
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original })
   globalThis.fetch = async (url, options) => {
