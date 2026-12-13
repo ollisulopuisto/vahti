@@ -149,6 +149,60 @@ test('a second reopen in the same second invalidates the earlier open snapshot',
 })
 
 
+// No timers or real model: change the owner state inside the suspended completion check.
+const ownerHistories = [
+  { name: 'first reopen during the model call', initiallyOpen: false, updates: ['open'] },
+  { name: 'done then open in the same second', initiallyOpen: true, updates: ['done', 'open'], sameSecond: true },
+  ...[true, false].flatMap(sameSecond => Array.from({ length: 3 }, (_, i) => ({
+    name: `initially open, ${i + 1} ${sameSecond ? 'same-second' : 'later'} reopens`,
+    initiallyOpen: true, sameSecond, updates: Array(i + 1).fill('open')
+  }))),
+  ...[false, true].map(initiallyOpen => ({
+    name: `no owner update, initially ${initiallyOpen ? 'open' : 'unset'}`, initiallyOpen, updates: []
+  }))
+]
+for (const { name, initiallyOpen, updates, sameSecond } of ownerHistories) {
+  test(`completion through the model: ${name}`, async t => {
+    const instant = Date.now()
+    let wallClock = instant - 3600 * 1000
+    t.mock.method(Date, 'now', () => wallClock)
+    const { db, id, card } = promise(t, { age: DAY })
+    if (initiallyOpen) markTask(db, id, 'open')
+    wallClock = instant
+    addItems(db, [mail('new-evidence', now() - 600, 'Hvala, uplata je stigla.')])
+    const before = card()
+    const state = db.prepare('select * from task_state where item_id = ?')
+    let stateAtWrite, calls = 0, prompt
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+      if (String(url).endsWith('/api/version')) return new Response('{}')
+      assert.ok(String(url).endsWith('/api/chat'))
+      calls++
+      prompt = options.body
+      await Promise.resolve()
+      // Reuse the stored second for collision cases, independently of the
+      // evidence clock (the evidence filter only admits past evidence).
+      if (sameSecond) wallClock = before.done_at * 1000
+      for (const status of updates) markTask(db, id, status)
+      wallClock = instant
+      stateAtWrite = state.get(id)
+      return new Response(JSON.stringify({ message: { content: JSON.stringify({ done: true, line: 1 }) } }))
+    })
+    const result = await resolvePending(db, 1, { now: true })
+    assert.equal(calls, 1)
+    assert.match(prompt, /uplata je stigla/)
+    assert.equal(result.checked, 1)
+    if (updates.length) {
+      assert.equal(result.resolved, 0, 'a verdict from before the reopen cannot settle the card')
+      assert.equal(card().status, 'open')
+      assert.deepEqual(state.get(id), stateAtWrite)
+      if (sameSecond) assert.equal(card().done_at, before.done_at)
+    } else {
+      assert.equal(result.resolved, 1)
+      assert.equal(card().status, 'looks_done')
+    }
+  })
+}
+
 test('legacy task state keeps its data and gains a durable revision', () => {
   const path = join(dir, 'legacy-task-revision.db')
   const old = new DatabaseSync(path)
