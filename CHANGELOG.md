@@ -7,8 +7,13 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 
 ## [Unreleased]
 
+## [0.7.37] - 2026-12-13
+
 ### Changed
-- Compare chat plans with calendar events faster on busy calendars, without changing which events appear.
+- Compare chat plans with calendar events faster on busy calendars, without changing which events appear (#80).
+
+### Fixed
+- A card you reopen while Vahti is still checking it stays open; a completion check that started before the reopen no longer closes it (#79).
 
 ## [0.7.36] - 2026-12-13
 
