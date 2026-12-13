@@ -90,7 +90,7 @@ test('a banner with no mail behind it stays a task', (t) => {
   assert.equal(db.prepare("select is_task from tags where item_id = 'banner'").get().is_task, 1)
 })
 
-test('the tagger folds a banner whose mail it already has, and reads a banner with no mail behind it', async (t) => {
+test('the tagger still reads a banner when the mailbox copy is not tagged as a task', async (t) => {
   const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs')
   const { tmpdir } = await import('node:os')
   const { join } = await import('node:path')
@@ -110,10 +110,15 @@ test('the tagger folds a banner whose mail it already has, and reads a banner wi
     { id: 'notifications:roof', source: 'notifications', thread: 'Spark Mail', sender: 'Borna Vuk', fromMe: false, ts: at + 20, text: `Borna Vuk (Roof repair invoice): ${body}`, meta: { app: 'com.readdle.sparkdesktop-setapp' } },
     { id: 'notifications:bill', source: 'notifications', thread: 'Spark Mail', sender: 'City Water', fromMe: false, ts: at + 40, text: 'City Water (Your bill is ready): Please pay your water bill by the end of the month.', meta: { app: 'com.readdle.sparkdesktop-setapp' } },
   ])
-  // The quick first pass skips the banner too, so its mail is never read twice.
-  const first = firstPrompts(db, db.prepare('select * from items').all()).map((p) => p.id)
-  assert.ok(!first.some((id) => id.startsWith('notifications:roof')), 'the first pass leaves a mail banner to its mail')
-  assert.ok(first.some((id) => id.startsWith('notifications:bill')), 'a banner with no mail behind it still gets a first pass')
+  // The quick first pass follows the same rule as the full reading: a banner is left to its mail only once that mail
+  // is tagged as a task.
+  const firstIds = () => firstPrompts(db, db.prepare('select * from items').all()).map((p) => p.id)
+  assert.ok(firstIds().some((id) => id.startsWith('notifications:roof')), 'a banner whose mail is not a task yet gets a first pass')
+  assert.ok(firstIds().some((id) => id.startsWith('notifications:bill')), 'a banner with no mail behind it gets a first pass')
+  const roofMail = db.prepare("select id from items where id like 'mail:roof%'").get().id
+  db.prepare("insert into tags(item_id,is_task,summary,model,tagged_at) values (?,1,'Pay the roof repair invoice','fixture',?)").run(roofMail, now())
+  assert.ok(!firstIds().some((id) => id.startsWith('notifications:roof')), 'a banner whose mail is a task is left to that mail')
+  db.prepare('delete from tags where item_id = ?').run(roofMail)
   const asked = []
   const original = globalThis.fetch; t.after(() => { globalThis.fetch = original })
   globalThis.fetch = async (url, options) => {
@@ -123,7 +128,7 @@ test('the tagger folds a banner whose mail it already has, and reads a banner wi
   }
   await tagPending(db, { limit: 20 })
   const banner = db.prepare("select t.model from tags t join items i on i.id = t.item_id where i.id like 'notifications:roof%'").get()
-  assert.equal(banner.model, 'twin')
+  assert.notEqual(banner.model, 'twin', 'a non-task mailbox copy cannot suppress the banner')
   assert.ok(asked.some((q) => q.includes('water bill')), 'a banner whose mail Vahti does not hold is still read')
   assert.ok(asked.some((q) => q.includes('Roof repair invoice')), 'the mail itself is read')
 })

@@ -373,10 +373,18 @@ const OWN_MORE = { lead: `false,"when":"","due":"","amount":"","urgency":0,"summ
 const FIRST_BATCH = 12
 
 // The items that would get a full reading, each with the prompt it would be read with and whether the owner wrote it.
+// A banner of a message Vahti reads in full elsewhere is left to that copy: a Discord channel always, a mailbox only
+// once that mail is tagged as a task. Until then the banner is read, so a mail judged not a task can't hide it.
+function leftToCopy(db, item) {
+  if (discordCopy(db, item)) return true
+  const mail = mailCopy(db, item)
+  return !!mail && !!db.prepare('select 1 from tags where item_id = ? and is_task = 1').get(mail.id)
+}
+
 export function firstPrompts(db, items) {
   const asked = []
   for (const item of items) {
-    if (discordCopy(db, item) || mailCopy(db, item)) continue
+    if (leftToCopy(db, item)) continue
     const burst = burstOf(db, item)
     if (!burst.last) continue
     const group = (() => { try { return JSON.parse(item.meta || '{}').group } catch { return false } })()
@@ -445,8 +453,7 @@ export async function tagPending(db, { limit = 25, sweep = sweepChoices } = {}) 
   const copy = db.prepare(`select 1 from items i join tags t on t.item_id = i.id where i.source = ? and coalesce(i.thread, '') = ?
     and i.ts between ? and ? and i.text = ? and i.id != ? limit 1`)
   const read = async (item, first) => {
-    // A banner of a message Vahti reads in full elsewhere (a Discord channel, a mailbox) is left to that copy.
-    if (discordCopy(db, item) || mailCopy(db, item)) {
+    if (leftToCopy(db, item)) {
       save.run({ item_id: item.id, ...none, summary: '', model: 'twin', tagged_at: now(), said: null })
       tagged++
       return
