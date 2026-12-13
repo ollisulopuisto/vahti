@@ -355,11 +355,17 @@ export function recordCompletion(db, task, proof, reason, url = null) {
   const status = !ownerCreated(task) && origin ? 'handled' : 'looks_done'
   // A card the owner reopened can close again on new evidence, except a reminder: Reminders is its source of truth, and
   // a reopen not yet sent back there would otherwise be read as "ticked off" on the next sync and close for good.
+  const completedBy = status === 'looks_done' ? null : origin
+  if (task.status === 'open') {
+    return db.prepare(`update task_state set status = ?, changed_at = ?, reason = ?, url = ?, completion_origin = ?
+      where item_id = ? and status = 'open' and revision = ? and item_id not like 'reminders:%'`)
+      .run(status, now(), reason, url, completedBy, task.id, task.state_revision ?? null)
+  }
+  // A missing row in the snapshot must still be missing. An existing state
+  // (including a reopen) wins over anything the asynchronous check observed.
   return db.prepare(`insert into task_state (item_id, status, changed_at, reason, url, completion_origin)
-    values (?, ?, ?, ?, ?, ?) on conflict(item_id) do update set status = excluded.status, changed_at = excluded.changed_at,
-      reason = excluded.reason, url = excluded.url, completion_origin = excluded.completion_origin
-      where task_state.status = 'open' and task_state.item_id not like 'reminders:%'`)
-    .run(task.id, status, now(), reason, url, status === 'looks_done' ? null : origin)
+    select ?, ?, ?, ?, ?, ? where ? is null on conflict(item_id) do nothing`)
+    .run(task.id, status, now(), reason, url, completedBy, task.status ?? null)
 }
 
 // A few open tasks at a time, each at most every six hours, so it runs in Vahti's quiet moments.
@@ -376,7 +382,7 @@ export async function resolvePending(db, limit = 4, { answered = false, now: ask
   const movedOn = (t) => t.source !== 'ai' && t.ts < now() - 10 * 60
     && later.all(t.source, t.thread, Math.max(t.ts + 60, checked.get(t.id) || 0)).filter(sameConversation(t)).length > 0
   // A card the owner reopened stays checked, against what happened after the reopen.
-  const open = tasks(db, { days: 14 }).filter((t) => (t.state === 'open' || t.state === 'overdue') && (!t.status || t.status === 'open') && KINDS.has(t.card) && !callIntent(t)
+  const open = tasks(db, { days: 14, stateRevision: true }).filter((t) => (t.state === 'open' || t.state === 'overdue') && (!t.status || t.status === 'open') && KINDS.has(t.card) && !callIntent(t)
     // `now`: you asked for a look (Check now), so every open card gets one, however recently it had the last.
     && (asked || fresh(t) || (!answered && t.ts < now() - 3600 && ((checked.get(t.id) || 0) < now() - RECHECK || newWork(t))) || (!answered && movedOn(t))))
     .sort((a, b) => Number(fresh(b)) - Number(fresh(a))).slice(0, limit)
@@ -409,16 +415,13 @@ export async function resolvePending(db, limit = 4, { answered = false, now: ask
       dismiss(t, `Not yours: ${elsewhere.line.replace(/^\[([^\]]+)\]\s*/, '$1: ')}`.slice(0, 300))
       resolved++
     } else if (proof) {
-      recordCompletion(db, t, proof, `Looks done: ${proof.line.replace(/^\[([^\]]+)\]\s*/, '$1: ')}`.slice(0, 300), proof.url || null)
-      resolved++
+      resolved += Number(recordCompletion(db, t, proof, `Looks done: ${proof.line.replace(/^\[([^\]]+)\]\s*/, '$1: ')}`.slice(0, 300), proof.url || null).changes)
     } else if (ownerCreated(t) && verdict?.done === true) {
-      recordCompletion(db, t, null, `Looks done: ${String(verdict.why || 'Model verdict without verified evidence').slice(0, 200)}`)
-      resolved++
+      resolved += Number(recordCompletion(db, t, null, `Looks done: ${String(verdict.why || 'Model verdict without verified evidence').slice(0, 200)}`).changes)
     } else {
       const h = await hint(db, t, reopened).catch(() => null)
       if (h?.done) {
-        recordCompletion(db, t, null, `Looks done: ${h.done}`.slice(0, 300), h.url || null)
-        resolved++
+        resolved += Number(recordCompletion(db, t, null, `Looks done: ${h.done}`.slice(0, 300), h.url || null).changes)
       } else if (h) setHint.run(h.text.slice(0, 300), h.url || null, t.id)
     }
     mark.run(now(), t.id)

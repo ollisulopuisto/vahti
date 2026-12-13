@@ -101,6 +101,26 @@ export function open(path = dbPath, { readOnly = false } = {}) {
       update task_state set completion_origin = 'owner' where status = 'done' and reason = 'marked in the timeline';
       update task_state set completion_origin = 'reminders' where status = 'done' and reason = 'ticked off in Reminders'`)
   }
+  // Keep changed_at in seconds for display and evidence windows. A revision
+  // distinguishes state writes even when their timestamps are identical.
+  const hasTaskRevision = db.prepare("select 1 from pragma_table_info('task_state') where name = 'revision'")
+  if (!hasTaskRevision.get()) {
+    db.exec('begin immediate')
+    try {
+      // Another daemon connection may have migrated while we waited for the lock.
+      if (!hasTaskRevision.get()) {
+        db.exec(`alter table task_state add column revision integer not null default 0;
+          create trigger task_state_bump_revision after update on task_state
+          when new.revision = old.revision begin
+            update task_state set revision = old.revision + 1 where item_id = new.item_id;
+          end`)
+      }
+      db.exec('commit')
+    } catch (err) {
+      db.exec('rollback')
+      throw err
+    }
+  }
   // when the owner's Claude last double-checked a card Vahti couldn't settle (doublecheck.mjs).
   if (!db.prepare("select 1 from pragma_table_info('tags') where name = 'deep_at'").get()) db.exec('alter table tags add column deep_at integer')
   // a commit that may have kept a promise, shown on the card for one-click confirmation.

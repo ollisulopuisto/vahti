@@ -79,11 +79,11 @@ export function markTask(db, id, status, { reason: given } = {}) {
 }
 
 // Every task Vahti knows about, with a state the brief can act on: open, overdue, handled, done or dismissed.
-export function tasks(db, { days = 14, sources, auth = authorization(sources ?? null) } = {}) {
+export function tasks(db, { days = 14, sources, auth = authorization(sources ?? null), stateRevision = false } = {}) {
   db = readScope(db, auth)
   const t0 = today()
   const rows = db.prepare(`
-    select i.id, i.rowid rid, i.source, i.thread, i.sender, i.from_me, i.ts, coalesce(t.said, i.text) text, i.text raw_text, i.url, i.meta, t.due, t.when_words, t.amount, t.urgency, t.summary, t.second, t.quiet, t.confirmed, t.card, t.hint, t.hint_url, t.model, s.status, s.reason, s.url evidence_url, s.changed_at done_at, s.completion_origin
+    select i.id, i.rowid rid, i.source, i.thread, i.sender, i.from_me, i.ts, coalesce(t.said, i.text) text, i.text raw_text, i.url, i.meta, t.due, t.when_words, t.amount, t.urgency, t.summary, t.second, t.quiet, t.confirmed, t.card, t.hint, t.hint_url, t.model, s.status, s.reason, s.url evidence_url, s.changed_at done_at, s.completion_origin${stateRevision ? ", s.revision state_revision" : ""}
     from tags t join items i on i.id = t.item_id left join task_state s on s.item_id = i.id
     where t.is_task = 1 and (i.ts > ? or t.due >= ? or s.changed_at > ? or s.status = 'snoozed'
       or (i.source = 'vahti' and (s.status is null or s.status in ('open', 'snoozed', 'looks_done', 'looks_unneeded')))

@@ -75,7 +75,7 @@ export async function doubleCheck(db, limit = 1) {
   busy = true
   try {
     const asked = db.prepare('select 1 from tags where item_id = ? and deep_at is not null')
-    const open = tasks(db, { days: 7 }).filter((t) => (t.state === 'open' || t.state === 'overdue') && !t.status && FIX.has(t.card) && !callIntent(t)
+    const open = tasks(db, { days: 7, stateRevision: true }).filter((t) => (t.state === 'open' || t.state === 'overdue') && !t.status && FIX.has(t.card) && !callIntent(t)
       && t.ts < now() - WAIT && !asked.get(t.id))
     const mark = db.prepare('update tags set deep_at = ? where item_id = ?')
     let checked = 0
@@ -97,8 +97,7 @@ export async function doubleCheck(db, limit = 1) {
       mark.run(now(), t.id)
       const hit = out?.fixed === true ? items[Number(out.item) - 1] : null
       if (!hit) continue
-      recordCompletion(db, t, null, `Looks done: Claude found it in ${hit.label}: ${flat(out.why, 140)}`.slice(0, 300), hit.url)
-      resolved++
+      resolved += Number(recordCompletion(db, t, null, `Looks done: Claude found it in ${hit.label}: ${flat(out.why, 140)}`.slice(0, 300), hit.url).changes)
     }
     return { checked, resolved }
   } finally {

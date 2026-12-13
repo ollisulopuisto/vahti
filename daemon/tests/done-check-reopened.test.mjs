@@ -25,7 +25,7 @@ function promise(t, { age = 5 * DAY, due = null } = {}) {
   const id = db.prepare("select id from items where id like 'promise%'").get().id
   db.prepare("insert into tags(item_id,is_task,summary,due,card,model,tagged_at) values (?,1,'Pay Nika Horvat for the invoice',?,'promise','fixture',?)")
     .run(id, due ?? date(ts), ts)
-  return { db, id, card: () => tasks(db, { days: 14 }).find(r => r.id === id) }
+  return { db, id, card: () => tasks(db, { days: 14, stateRevision: true }).find(r => r.id === id) }
 }
 const mail = (id, ts, text, extra = {}) => ({ id, source: 'mail', thread: 'Ponuda', sender: 'Nika Horvát', fromMe: false, ts, text,
   meta: { client: 'apple-mail', bodyKind: 'plain', body: text, ownerSent: false, to: [{ name: 'Sam', email: 'sam@example.test' }] }, ...extra })
