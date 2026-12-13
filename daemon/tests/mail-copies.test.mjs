@@ -47,6 +47,17 @@ test('another subject, another sender, another day or another app stays a banner
   for (const item of others) assert.equal(mailCopy(db, item), null, item.text)
 })
 
+test('a sender is matched by whole words, so a name inside another name is someone else', (t) => {
+  const joanne = { ...mail, id: 'joanne', sender: 'Joanne Berg', text: 'Meeting tomorrow\nCan we move it to ten?',
+    meta: JSON.stringify({ client: 'spark', subject: 'Meeting tomorrow', body: 'Can we move it to ten?', from: [{ name: 'Joanne Berg', email: 'joanne@example.test' }] }) }
+  const db = fixture(t, [joanne])
+  const ann = { ...banner, sender: 'Ann', text: 'Ann (Meeting tomorrow): Could you bring the slides?' }
+  assert.equal(mailCopy(db, ann), null, 'Ann is not Joanne')
+  for (const sender of ['Joanne', 'Joanne Berg', 'joanne']) {
+    assert.equal(mailCopy(db, { ...banner, sender, text: `${sender} (Meeting tomorrow): Could you bring the slides?` })?.id, 'joanne', sender)
+  }
+})
+
 test('a sender the app names differently is still matched by the mail\'s own opening words', (t) => {
   const db = fixture(t)
   const renamed = { ...banner, sender: 'Roofer', text: 'Roofer (Roof repair invoice): Please pay the attached invoice by Friday.' }
