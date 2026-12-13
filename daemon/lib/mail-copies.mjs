@@ -36,9 +36,19 @@ function sameSubject(rest, subject) {
   return null
 }
 
+// One name holds the other as whole words, in order: "Borna" is part of "Borna Vuk" and of borna@example.test, but
+// "Ann" is not part of "Joanne". Matching inside words would fold Ann's banner into Joanne's mail with the same subject.
+const words = (s) => clean(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+function holds(long, short) {
+  if (!short.length || short.length > long.length) return false
+  for (let i = 0; i + short.length <= long.length; i++) if (short.every((w, j) => long[i + j] === w)) return true
+  return false
+}
+
 function sameSender(banner, row, meta) {
   const names = [row.sender, ...(Array.isArray(meta.from) ? meta.from.flatMap((a) => [a?.name, a?.email]) : [])].map(clean).filter((n) => n.length >= 3)
-  return names.some((n) => n === banner || (banner.length >= 3 && (n.includes(banner) || banner.includes(n))))
+  const b = words(banner)
+  return names.some((n) => n === banner || (banner.length >= 3 && (holds(words(n), b) || holds(b, words(n)))))
 }
 
 // The stored mail this banner repeats, or null.
