@@ -7,6 +7,19 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 
 ## [Unreleased]
 
+## [0.7.36] - 2026-12-13
+
+### Added
+- Lighter background reading: a quick first pass settles small talk without loading the full model reading for every message, which takes much less memory. Ported from Kier 0.8.0 (#74).
+
+### Changed
+- One mail is one card: a mail app's banner is folded into the mail Vahti reads from the mailbox, once that mail is a task, and heads-ups stay on their own topic. Ported from Kier 0.8.6 (#73, #77).
+- Reopened and overdue cards are checked again for three days, and mail with the same person counts as evidence. A card you reopen is not closed again by evidence from before the reopen, and a reminder you reopen stays open until Reminders hears about it. Ported from Kier 0.8.7 (#72).
+
+### Fixed
+- The local model starts again by itself after it stops; before, everything that uses it failed until Vahti was restarted. Ported from Kier 0.7.11 (#71).
+- A mail banner's sender is matched on whole words, so a banner from "Ann" is no longer taken for Joanne's mail with the same subject (#81).
+
 ## [0.7.35] - 2026-12-12
 
 ### Changed
