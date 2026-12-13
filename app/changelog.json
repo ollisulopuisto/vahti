@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.7.36",
+    "date": "2026-12-13",
+    "title": "Lighter reading, one card per mail",
+    "summary": "Background reading takes much less memory, and a mail no longer shows up twice.",
+    "notes": [
+      "A quick first pass settles small talk before the full reading, so Vahti uses far less memory in the background.",
+      "A mail app's banner and the mail itself make one card. Reopened and overdue cards keep being checked, and a card you reopen stays open.",
+      "Vahti's own AI starts again by itself if it stops."
+    ]
+  },
+  {
     "version": "0.7.35",
     "date": "2026-12-12",
     "title": "Easier to read, calmer to move",
