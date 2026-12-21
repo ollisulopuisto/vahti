@@ -889,6 +889,15 @@ final class Store {
     }
   }
 
+  // Hide on a Coming up or Today line: a plan Vahti misread from a chat goes for good, a calendar event leaves Vahti's
+  // lists and stays in Calendar.
+  func hideEvent(_ id: String) {
+    Task {
+      await post("/api/event/hide", ["id": id])
+      if let b: Brief = await fresh("/api/brief") { brief = b }
+    }
+  }
+
   func addToCalendar(_ card: Card) async -> Bool {
     struct Reply: Decodable { let ok: Bool }
     let reply: Reply? = await post("/api/calendar", ["id": card.id])
