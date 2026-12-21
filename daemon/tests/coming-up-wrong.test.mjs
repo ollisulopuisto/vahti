@@ -19,8 +19,18 @@ const row = (item_id, day, what, starts = '', more = {}) =>
 
 test('two one-off plans on the same weekday that share a word are not a weekly series', () => {
   // A Tuesday meetup at a kindergarten, and five weeks later a different Tuesday "Meeting".
-  const [p] = group([row('a', '2028-02-01', 'Meeting at kindergarten', '15:00'), row('b', '2028-03-07', 'Meeting', '12:00')])
-  assert.equal(p.weekly, false)
+  const plans = group([row('a', '2028-02-01', 'Meeting at kindergarten', '15:00'), row('b', '2028-03-07', 'Meeting', '12:00')])
+  // Each keeps its own name, day and time, so hiding one leaves the other.
+  assert.deepEqual(plans.map((p) => [p.what, p.days, p.starts, p.weekly, p.items]),
+    [['Meeting at kindergarten', ['2028-02-01'], '15:00', false, ['a']], ['Meeting', ['2028-03-07'], '12:00', false, ['b']]])
+})
+
+test('a one-off that shares a word with a series stays out of it, and a cancelled week stays in it', () => {
+  const [series, dinner, ...rest] = group([row('a', '2028-02-04', 'Fencing training', '17:00'), row('b', '2028-02-11', 'Fencing training', '17:00'),
+    row('c', '2028-02-18', 'Fencing dinner', '20:00'), row('d', '2028-02-25', 'Training', '', { cancelled: 1 })])
+  assert.equal(rest.length, 0)
+  assert.deepEqual([series.what, series.weekly, series.items, [...series.off]], ['Fencing training', true, ['a', 'b', 'd'], ['2028-02-25']])
+  assert.deepEqual([dinner.what, dinner.weekly, dinner.items], ['Fencing dinner', false, ['c']])
 })
 
 test('the same plan named in different weeks still repeats', () => {
@@ -41,6 +51,13 @@ test('a time still dates a plan when it ends the sentence, or is said on a twelv
   assert.equal(day('Meet you at 3:30 pm', '15:30'), '2028-11-14')
   assert.equal(day('Training, 5 pm', '17:00'), '2028-11-14')
   assert.equal(day('Training, 5 pm', '18:00'), '')
+  assert.equal(day('Bussi klo 8.05.', '08:05'), '2028-11-14')
+  assert.equal(day('Vapaa vain 8.05.', '08:05'), '')
+  // am and pm say which half of the day it is.
+  assert.equal(day('Meet you at 3:30 pm', '03:30'), '')
+  assert.equal(day('Run at 5 am', '17:00'), '')
+  assert.equal(day('Run at 5 a.m.', '05:00'), '2028-11-14')
+  assert.equal(day('Lunch 12 pm', '12:00'), '2028-11-14')
   assert.equal(day('Vapaa vain 14.11.2028', '14:11'), '')
 })
 
@@ -92,4 +109,16 @@ test('hiding a calendar event does not bring up the chat plan for the same thing
   assert.deepEqual(events(db, day, day).filter((e) => !e.allDay).map((e) => e.id), [dentist])
   assert.ok(hideEvent(db, dentist))
   assert.deepEqual(events(db, day, day).filter((e) => !e.allDay), [])
+})
+
+test('hiding one plan leaves another in the same chat that only shares its weekday and a word', (t) => {
+  const db = open(':memory:'); t.after(() => db.close())
+  const sent = now() - 86400
+  addItems(db, ['m1', 'm2'].map((id, i) => ({ id, source: 'whatsapp', thread: 'Nursery', sender: 'Ivo', fromMe: false, ts: sent + i, text: `meeting ${id} at 12:00` })))
+  const ids = db.prepare("select id from items where thread = 'Nursery' order by ts").all().map((r) => r.id)
+  const save = db.prepare("insert into plans (item_id, is_plan, what, day, starts, ends, weekly, cancelled, read_at) values (?, 1, ?, ?, ?, '', 0, 0, ?)")
+  save.run(ids[0], 'Meeting at kindergarten', plusDays(today(), 1), '15:00', now())
+  save.run(ids[1], 'Meeting', plusDays(today(), 8), '12:00', now())
+  assert.ok(hideEvent(db, `plan:${ids[1]}`))
+  assert.deepEqual(plans(db).map((p) => [p.what, p.starts]), [['Meeting at kindergarten', '15:00']])
 })

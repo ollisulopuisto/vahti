@@ -54,17 +54,23 @@ function prompt(db, item) {
 }
 
 // A bare time only dates a plan to the day it was sent when the message has that time in it: "12.12." is a date, and
-// read as 12:00 it made a Saturday in December a meeting that same afternoon. "17.30." can only be a time that ends a
-// sentence, and "3:30 pm" is the model's 15:30.
+// read as 12:00 it made a Saturday in December a meeting that same afternoon. A dotted time that ends a sentence counts
+// when it can't be a date ("17.30.") or a word says it's a time ("klo 8.05.").
+const AT = /(?<!\p{L})(?:klo|kl|at|u|um|om|alle|às|à|a las)\.?\s*$/iu
 function saysTime(text, hhmm) {
   const [h, m] = hhmm.split(':').map(Number)
   const t = String(text)
-  const hour = (x) => x === h || (x <= 12 && x % 12 === h % 12)
-  const clocks = [...t.matchAll(/(?<![\d.:])([01]?\d|2[0-3]):([0-5]\d)(?!\d)/g), ...t.matchAll(/(?<![\d.:])([01]?\d|2[0-3])\.([0-5]\d)(?!\d|\.\d)(\.?)/g)]
-    .filter((x) => !x[3] || +x[2] > 12 || +x[2] === 0)
-  if (clocks.some((x) => hour(+x[1]) && +x[2] === m)) return true
+  // With am or pm there is one hour it can be; "at 3:30" or "3h" may be either half of the day.
+  const says = (x, half) => (half ? (x % 12) + (/^p/i.test(half) ? 12 : 0) === h : x === h || (x > 0 && x < 12 && x + 12 === h))
+  const half = String.raw`(?:\s?([ap])\.?m\b)?`
+  const clocks = [
+    ...[...t.matchAll(new RegExp(String.raw`(?<![\d.:])([01]?\d|2[0-3]):([0-5]\d)(?!\d)${half}`, 'gi'))],
+    ...[...t.matchAll(new RegExp(String.raw`(?<![\d.:])([01]?\d|2[0-3])\.([0-5]\d)(?!\d|\.\s?\d)${half}`, 'gi'))]
+      .filter((x) => t[x.index + x[0].length] !== '.' || x[3] || +x[2] > 12 || +x[2] === 0 || AT.test(t.slice(0, x.index))),
+  ]
+  if (clocks.some((x) => +x[2] === m && says(+x[1], x[3]))) return true
   if (m) return false
-  return [...t.matchAll(/\b(\d{1,2})\s?(?:h|am|pm)\b/gi)].some((x) => hour(+x[1]))
+  return [...t.matchAll(/(?<![\d.:])(\d{1,2})\s?(?:h|([ap])\.?m)\b/gi)].some((x) => says(+x[1], x[2]))
 }
 
 const clock = (s) => (/^([01]?\d|2[0-3]):[0-5]\d$/.test(String(s || '').trim()) ? String(s).trim().padStart(5, '0') : '')
@@ -123,15 +129,26 @@ const weekOf = (iso) => plusDays(iso, -((weekday(iso) + 6) % 7))
 const NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 // Without a message saying it's weekly, a plan only repeats when the same thing is named in different weeks. Two
-// one-offs that happened to share a weekday and a word ("Meeting at kindergarten", "Meeting") are not a series.
+// one-offs that happened to share a weekday and a word ("Meeting at kindergarten", "Meeting") are not a series: each
+// day is a plan of its own, with its own name, time and Hide. So is a one-off that shares a word with a series.
 const named = (what) => words(what).sort().join(' ')
-function repeats(rows) {
+function split(rows) {
+  const on = rows.filter((r) => !r.cancelled)
+  if (on.some((r) => r.weekly)) return [{ rows, weekly: true }]
   const weeks = new Map()
-  for (const r of rows) weeks.set(named(r.what), (weeks.get(named(r.what)) || new Set()).add(weekOf(r.day)))
-  return [...weeks.values()].some((w) => w.size > 1)
+  for (const r of on) weeks.set(named(r.what), (weeks.get(named(r.what)) || new Set()).add(weekOf(r.day)))
+  const again = (r) => weeks.get(named(r.what))?.size > 1
+  const days = new Set(on.filter(again).map((r) => r.day))
+  // A cancelled week belongs to the series, unless it calls off a one-off on that day.
+  const oneOff = new Set(on.filter((r) => !days.has(r.day)).map((r) => r.day))
+  const series = days.size ? rows.filter((r) => days.has(r.day) || (r.cancelled && !oneOff.has(r.day))) : []
+  const single = new Map()
+  for (const r of rows) if (!series.includes(r)) single.set(r.day, [...(single.get(r.day) || []), r])
+  return [...(series.length ? [{ rows: series, weekly: true }] : []), ...[...single.values()].map((x) => ({ rows: x, weekly: false }))]
 }
 
-// Plan rows (with their message's thread and ts) as plans: same chat, same weekday, a word of what in common.
+// Plan rows (with their message's thread and ts) as plans: same chat, same weekday, a word of what in common, then
+// split into the days or the series they really are.
 export function group(rows) {
   const plans = []
   // Bucket by source+thread+weekday so the per-row merge lookup only scans plans that
@@ -148,14 +165,14 @@ export function group(rows) {
     if (p) { p.rows.push(r); for (const w of ws) if (!p.words.includes(w)) p.words.push(w) }
     else { const g = { source: r.source, thread: r.thread, weekday: weekday(r.day), words: ws, rows: [r] }; bucket.push(g); plans.push(g) }
   }
-  return plans.map((p) => {
+  return plans.flatMap((g) => split(g.rows).map((x) => ({ ...g, ...x }))).map((p) => {
     const on = p.rows.filter((r) => !r.cancelled)
     const timed = on.filter((r) => r.starts).at(-1)
     const latest = on.at(-1) || p.rows.at(-1)
     return {
       id: `plan:${p.rows[0].item_id}`, source: p.source, thread: p.thread, weekday: p.weekday,
       what: latest.what, starts: timed?.starts || '', ends: timed?.ends || '',
-      weekly: on.some((r) => r.weekly) || repeats(on),
+      weekly: p.weekly,
       first: on.length ? on.map((r) => r.day).sort()[0] : p.rows[0].day, days: [...new Set(on.map((r) => r.day))],
       off: new Set(p.rows.filter((r) => r.cancelled).map((r) => r.day)),
       said: Math.max(...p.rows.map((r) => r.ts)), items: p.rows.map((r) => r.item_id),
