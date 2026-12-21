@@ -23,7 +23,7 @@ const SETTLE = 3 * 60
 const plain = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd')
 // Names a day ("petak", "tomorrow", "9.10.") or a time ("17:00", "u 9h"): only those can set a plan.
 const DAY = new RegExp(`(?<![a-z])(${[...WEEKDAYS.flatMap(([, s]) => s), ...RELATIVE.flatMap(([, w]) => w)].filter((s) => s.length >= 3).map(plain).join('|')})`)
-const TIME = /\b([01]?\d|2[0-3])[:.][0-5]\d\b|\b\d{1,2}\s?h\b|\b\d{1,2}\.\s?\d{1,2}\.|\b\d{1,2}\s?(am|pm)\b/i
+const TIME = /\b([01]?\d|2[0-3])[:.][0-5]\d\b|\b\d{1,2}\s?h\b|\b\d{1,2}\.\s?\d{1,2}\.|\b\d{1,2}\s*[ap]\.?m\b/i
 export const mayBePlan = (text) => TIME.test(text) || DAY.test(plain(text))
 
 const N = config.me
@@ -61,8 +61,12 @@ function saysTime(text, hhmm) {
   const [h, m] = hhmm.split(':').map(Number)
   const t = String(text)
   // With am or pm there is one hour it can be; "at 3:30" or "3h" may be either half of the day.
-  const says = (x, half) => (half ? (x % 12) + (/^p/i.test(half) ? 12 : 0) === h : x === h || (x > 0 && x < 12 && x + 12 === h))
-  const half = String.raw`(?:\s?([ap])\.?m\b)?`
+  const says = (x, half) => {
+    if (!half) return x === h || (x > 0 && x < 12 && x + 12 === h)
+    const pm = /p/i.test(half)
+    return x > 12 ? pm && x === h : (x % 12) + (pm ? 12 : 0) === h
+  }
+  const half = String.raw`(?:\s*([ap])\.?m\b)?`
   const clocks = [
     ...[...t.matchAll(new RegExp(String.raw`(?<![\d.:])([01]?\d|2[0-3]):([0-5]\d)(?!\d)${half}`, 'gi'))],
     ...[...t.matchAll(new RegExp(String.raw`(?<![\d.:])([01]?\d|2[0-3])\.([0-5]\d)(?!\d|\.\s?\d)${half}`, 'gi'))]
@@ -70,7 +74,7 @@ function saysTime(text, hhmm) {
   ]
   if (clocks.some((x) => +x[2] === m && says(+x[1], x[3]))) return true
   if (m) return false
-  return [...t.matchAll(/(?<![\d.:])(\d{1,2})\s?(?:h|([ap])\.?m)\b/gi)].some((x) => says(+x[1], x[2]))
+  return [...t.matchAll(/(?<![\d.:])(\d{1,2})(?:\s?h|\s*([ap])\.?m)\b/gi)].some((x) => says(+x[1], x[2]))
 }
 
 const clock = (s) => (/^([01]?\d|2[0-3]):[0-5]\d$/.test(String(s || '').trim()) ? String(s).trim().padStart(5, '0') : '')
@@ -128,27 +132,44 @@ const weekday = (iso) => new Date(`${iso}T12:00:00Z`).getUTCDay()
 const weekOf = (iso) => plusDays(iso, -((weekday(iso) + 6) % 7))
 const NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
-// Without a message saying it's weekly, a plan only repeats when the same thing is named in different weeks. Two
-// one-offs that happened to share a weekday and a word ("Meeting at kindergarten", "Meeting") are not a series: each
-// day is a plan of its own, with its own name, time and Hide. So is a one-off that shares a word with a series.
-const named = (what) => words(what).sort().join(' ')
+// Rows that share a chat, a weekday and a word, as the plans they really are: one per name, so Hide, the time and the
+// title never cross from one plan to another ("Fencing training", "Fencing dinner"). A plan is weekly when a message
+// says so, or when the same thing is named in different weeks. A shorter name for the same thing ("Training") joins the
+// one plan it fits, on a day they share or as a series at the same time.
+const latestStart = (rows) => rows.filter((r) => r.starts).at(-1)?.starts
 function split(rows) {
-  const on = rows.filter((r) => !r.cancelled)
-  if (on.some((r) => r.weekly)) return [{ rows, weekly: true }]
-  const weeks = new Map()
-  for (const r of on) weeks.set(named(r.what), (weeks.get(named(r.what)) || new Set()).add(weekOf(r.day)))
-  const again = (r) => weeks.get(named(r.what))?.size > 1
-  const days = new Set(on.filter(again).map((r) => r.day))
-  // A cancelled week belongs to the series, unless it calls off a one-off on that day.
-  const oneOff = new Set(on.filter((r) => !days.has(r.day)).map((r) => r.day))
-  const series = days.size ? rows.filter((r) => days.has(r.day) || (r.cancelled && !oneOff.has(r.day))) : []
-  const single = new Map()
-  for (const r of rows) if (!series.includes(r)) single.set(r.day, [...(single.get(r.day) || []), r])
-  return [...(series.length ? [{ rows: series, weekly: true }] : []), ...[...single.values()].map((x) => ({ rows: x, weekly: false }))]
+  const byName = new Map()
+  for (const r of rows.filter((x) => !x.cancelled)) {
+    const name = [...new Set(words(r.what))].sort()
+    const key = name.join(' ')
+    if (!byName.has(key)) byName.set(key, { name, rows: [] })
+    byName.get(key).rows.push(r)
+  }
+  const fits = (short, long) => short.every((w) => long.includes(w))
+  const has = (p, day) => p.rows.some((r) => r.day === day)
+  const only = (list) => (list.length === 1 ? list[0] : null)
+  const plans = []
+  for (const p of [...byName.values()].sort((a, b) => b.name.length - a.name.length)) {
+    p.weekly = p.rows.some((r) => r.weekly) || new Set(p.rows.map((r) => weekOf(r.day))).size > 1
+    const same = only(plans.filter((q) => fits(p.name, q.name)
+      && (p.rows.some((r) => has(q, r.day)) || (p.weekly && q.weekly && latestStart(p.rows) === latestStart(q.rows)))))
+    if (same) { same.rows.push(...p.rows); same.weekly ||= p.weekly } else plans.push(p)
+  }
+  // "Training is off on Friday" calls off the plan of that name that has that day, else the only one it can mean.
+  const off = rows.filter((r) => r.cancelled).map((r) => {
+    const name = words(r.what)
+    const could = plans.filter((p) => p.weekly || has(p, r.day))
+    const exact = could.filter((p) => fits(name, p.name) && fits(p.name, name))
+    const near = could.filter((p) => fits(name, p.name) || fits(p.name, name))
+    return [r, only(exact) || only(near) || only(could)]
+  })
+  for (const [r, p] of off) if (p) p.rows.push(r); else plans.push({ rows: [r], weekly: false })
+  for (const p of plans) p.rows.sort((a, b) => a.ts - b.ts)
+  return plans.sort((a, b) => a.rows[0].ts - b.rows[0].ts).map((p) => ({ rows: p.rows, weekly: p.weekly }))
 }
 
 // Plan rows (with their message's thread and ts) as plans: same chat, same weekday, a word of what in common, then
-// split into the days or the series they really are.
+// split by name.
 export function group(rows) {
   const plans = []
   // Bucket by source+thread+weekday so the per-row merge lookup only scans plans that

@@ -57,8 +57,33 @@ test('a time still dates a plan when it ends the sentence, or is said on a twelv
   assert.equal(day('Meet you at 3:30 pm', '03:30'), '')
   assert.equal(day('Run at 5 am', '17:00'), '')
   assert.equal(day('Run at 5 a.m.', '05:00'), '2028-11-14')
+  assert.equal(day('Meet you at 3:30  pm', '03:30'), '')
+  assert.equal(day('Run at 5  am', '05:00'), '2028-11-14')
+  assert.equal(day('Run at 13 am', '13:00'), '')
   assert.equal(day('Lunch 12 pm', '12:00'), '2028-11-14')
   assert.equal(day('Vapaa vain 14.11.2028', '14:11'), '')
+})
+
+test('plans that only share a word stay apart when one of them is weekly, or both are', () => {
+  const names = (rows) => group(rows).map((p) => [p.what, p.weekly, p.starts, p.items])
+  const training = row('a', '2028-02-04', 'Fencing training', '17:00', { weekly: 1 })
+  assert.deepEqual(names([training, row('b', '2028-02-11', 'Fencing dinner', '20:00')]),
+    [['Fencing training', true, '17:00', ['a']], ['Fencing dinner', false, '20:00', ['b']]])
+  // The same evening too.
+  assert.equal(names([training, row('b', '2028-02-04', 'Fencing dinner', '20:00')]).length, 2)
+  assert.deepEqual(names([row('a', '2028-02-04', 'Fencing training', '17:00'), row('b', '2028-02-04', 'Fencing dinner', '20:00', { ts: at('2028-02-03') + 1 }),
+    row('c', '2028-02-11', 'Fencing training', '17:00'), row('d', '2028-02-11', 'Fencing dinner', '20:00', { ts: at('2028-02-10') + 1 })]),
+  [['Fencing training', true, '17:00', ['a', 'c']], ['Fencing dinner', true, '20:00', ['b', 'd']]])
+})
+
+test('a shorter name on the same day is the same plan, and a cancellation reaches the plan it names', () => {
+  const [p, ...rest] = group([row('a', '2028-02-04', 'Fencing training', '17:00'), row('b', '2028-02-04', 'Training', '18:00', { ts: at('2028-02-03') + 1 })])
+  assert.equal(rest.length, 0)
+  assert.deepEqual([p.starts, p.items], ['18:00', ['a', 'b']])
+  const [training, dinner] = group([row('a', '2028-02-04', 'Fencing training', '17:00', { weekly: 1 }), row('b', '2028-02-11', 'Fencing dinner', '20:00'),
+    row('c', '2028-02-11', 'Fencing dinner', '', { cancelled: 1 })])
+  assert.deepEqual([...training.off], [])
+  assert.deepEqual([...dinner.off], ['2028-02-11'])
 })
 
 function fixture(t) {
