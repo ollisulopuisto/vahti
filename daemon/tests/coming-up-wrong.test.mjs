@@ -60,6 +60,11 @@ test('a time still dates a plan when it ends the sentence, or is said on a twelv
   assert.equal(day('Meet you at 3:30  pm', '03:30'), '')
   assert.equal(day('Run at 5  am', '05:00'), '2028-11-14')
   assert.equal(day('Run at 13 am', '13:00'), '')
+  // A number that ends a name or a code is no time.
+  assert.equal(day('Room17 pm', '17:00'), '')
+  assert.equal(day('Build v2.30 is out', '02:30'), '')
+  assert.equal(day('Treenit klo17.30', '17:30'), '2028-11-14')
+  assert.equal(day('Open 5-6 pm', '18:00'), '2028-11-14')
   assert.equal(day('Lunch 12 pm', '12:00'), '2028-11-14')
   assert.equal(day('Vapaa vain 14.11.2028', '14:11'), '')
 })
@@ -84,6 +89,18 @@ test('a shorter name on the same day is the same plan, and a cancellation reache
     row('c', '2028-02-11', 'Fencing dinner', '', { cancelled: 1 })])
   assert.deepEqual([...training.off], [])
   assert.deepEqual([...dinner.off], ['2028-02-11'])
+})
+
+test('a cancellation that names something else leaves a weekly plan alone', () => {
+  const off = (what, name = 'Fencing training') => [...group([row('a', '2028-02-04', name, '17:00', { weekly: 1 }),
+    row('b', '2028-02-11', what, '', { cancelled: 1 })])[0].off]
+  assert.deepEqual(off('Fencing dinner'), [])
+  assert.deepEqual(off('Fencing dinner', 'Fencing'), [])
+  assert.deepEqual(off('Training'), ['2028-02-11'])
+  // Two plans it could mean: neither is called off.
+  const two = group([row('a', '2028-02-04', 'Fencing training', '17:00', { weekly: 1 }), row('b', '2028-02-04', 'Fencing dinner', '20:00', { weekly: 1 }),
+    row('c', '2028-02-11', 'Fencing', '', { cancelled: 1 })])
+  assert.ok(two.filter((p) => p.starts).every((p) => p.off.size === 0))
 })
 
 function fixture(t) {

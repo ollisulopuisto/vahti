@@ -72,9 +72,11 @@ function saysTime(text, hhmm) {
     ...[...t.matchAll(new RegExp(String.raw`(?<![\d.:])([01]?\d|2[0-3])\.([0-5]\d)(?!\d|\.\s?\d)${half}`, 'gi'))]
       .filter((x) => t[x.index + x[0].length] !== '.' || x[3] || +x[2] > 12 || +x[2] === 0 || AT.test(t.slice(0, x.index))),
   ]
-  if (clocks.some((x) => +x[2] === m && says(+x[1], x[3]))) return true
+  // Not the end of a name or a code ("Room17 pm"), but "klo17.30" is a time.
+  const free = (x) => { const before = t.slice(0, x.index); return !/[\p{L}\p{N}_#]$/u.test(before) || AT.test(before) }
+  if (clocks.filter(free).some((x) => +x[2] === m && says(+x[1], x[3]))) return true
   if (m) return false
-  return [...t.matchAll(/(?<![\d.:])(\d{1,2})(?:\s?h|\s*([ap])\.?m)\b/gi)].some((x) => says(+x[1], x[2]))
+  return [...t.matchAll(/(?<![\d.:])(\d{1,2})(?:\s?h|\s*([ap])\.?m)\b/gi)].filter(free).some((x) => says(+x[1], x[2]))
 }
 
 const clock = (s) => (/^([01]?\d|2[0-3]):[0-5]\d$/.test(String(s || '').trim()) ? String(s).trim().padStart(5, '0') : '')
@@ -155,13 +157,13 @@ function split(rows) {
       && (p.rows.some((r) => has(q, r.day)) || (p.weekly && q.weekly && latestStart(p.rows) === latestStart(q.rows)))))
     if (same) { same.rows.push(...p.rows); same.weekly ||= p.weekly } else plans.push(p)
   }
-  // "Training is off on Friday" calls off the plan of that name that has that day, else the only one it can mean.
+  // "Training is off on Friday" calls off the one plan it names, in full or in short. A longer name ("Fencing dinner"
+  // for "Fencing") only counts on a day that plan was named for; anything else could be about something Vahti never read.
   const off = rows.filter((r) => r.cancelled).map((r) => {
     const name = words(r.what)
     const could = plans.filter((p) => p.weekly || has(p, r.day))
-    const exact = could.filter((p) => fits(name, p.name) && fits(p.name, name))
-    const near = could.filter((p) => fits(name, p.name) || fits(p.name, name))
-    return [r, only(exact) || only(near) || only(could)]
+    return [r, only(could.filter((p) => fits(name, p.name) && fits(p.name, name)))
+      || only(could.filter((p) => fits(name, p.name) || (has(p, r.day) && fits(p.name, name))))]
   })
   for (const [r, p] of off) if (p) p.rows.push(r); else plans.push({ rows: [r], weekly: false })
   for (const p of plans) p.rows.sort((a, b) => a.ts - b.ts)
