@@ -500,7 +500,7 @@ struct DoneLine: View {
       VStack(alignment: .leading, spacing: 2) {
         Text(card.headline).font(.system(size: 14.5)).strikethrough(color: Vahti.faint).foregroundStyle(Vahti.dim).lineLimit(showSource ? 2 : 1)
         if showSource {
-          Text("\(dateLabel(card.done_at ?? card.ts)) · \(card.reason == "Sent to Todoist" ? "Sent to Todoist" : card.state == "done" ? "You marked it done" : howDone(card.reason) ?? "Done")")
+          Text("\(dateLabel(card.done_at ?? card.ts)) · \(doneLine(card))")
             .font(.vahtiSmall).foregroundStyle(Vahti.faint).lineLimit(1)
           Text(card.kicker).font(.vahtiSmall).foregroundStyle(Vahti.faint).lineLimit(1)
         } else if let how = howDone(card.reason) { Text(how).font(.vahtiSmall).foregroundStyle(Vahti.faint).lineLimit(1) }
@@ -529,7 +529,7 @@ struct TriageButtons<Send: View>: View {
 
   @ViewBuilder private var decisions: some View {
     Button("Dismiss", action: dismiss).buttonStyle(PillButton()).help("Dismiss only this card. No learning.")
-    Button("Done", action: done).buttonStyle(PillButton()).help("Finished now. Do not send to Todoist.")
+    Button("Done", action: done).buttonStyle(PillButton()).help("Finished now. Do not send it to a to-do app.")
     send()
   }
 }
@@ -542,14 +542,35 @@ struct CardTriageActions: View {
   var body: some View {
     TriageButtons(dismiss: { store.mark(card, "dismissed"); finished() },
                   done: { store.mark(card, "done"); finished() }) {
-      TodoistSendButton(card: card, finished: finished)
+      SendButtons(card: card, finished: finished)
     }
   }
 }
 
-struct TodoistSendButton: View {
+// One button for each to-do app that is set up. With neither, the Todoist button says what is missing.
+struct SendButtons: View {
   @Environment(Store.self) var store
   let card: Card
+  var finished: () -> Void = {}
+  var prominent = true
+  var onSendingChanged: (Bool) -> Void = { _ in }
+
+  private var lists: [TaskList] {
+    guard store.brief?.opentodoSend != nil else { return [.todoist] }
+    return store.todoistWrite ? [.opentodo, .todoist] : [.opentodo]
+  }
+
+  var body: some View {
+    ForEach(lists, id: \.self) { list in
+      SendButton(card: card, list: list, finished: finished, prominent: prominent && list == lists.first, onSendingChanged: onSendingChanged)
+    }
+  }
+}
+
+struct SendButton: View {
+  @Environment(Store.self) var store
+  let card: Card
+  let list: TaskList
   var finished: () -> Void = {}
   var prominent = true
   var onSendingChanged: (Bool) -> Void = { _ in }
@@ -561,22 +582,31 @@ struct TodoistSendButton: View {
     if card.source == "todoist" { return "This task is already in Todoist." }
     if card.source == "opentodo" { return "This task is already in OpenTodo." }
     if card.maybe?.on == true { return "Choose Mine before sending this card." }
-    if !store.todoistWrite { return "Save a Todoist API token in Setup to send cards." }
-    return nil
+    switch list {
+    case .todoist: return store.todoistWrite ? nil : "Save a Todoist API token in Setup to send cards."
+    case .opentodo: return store.brief?.opentodoSend == true ? nil : "The saved OpenTodo token can only read. Connect again in Setup with one that may add tasks."
+    }
+  }
+
+  private var warning: String {
+    let what = "Vahti sends this card's title, its inferred due date and time, and its link when it has one to"
+    let once = "where it lands in your Inbox. This warning appears once; later sends are immediate."
+    switch list {
+    case .todoist: return "\(what) Todoist's API (api.todoist.com), \(once) Remove the API token in Setup to stop."
+    case .opentodo: return "\(what) your OpenTodo server, \(once) Disconnect OpenTodo in Setup to stop."
+    }
   }
 
   var body: some View {
-    Button("Send to Todoist") { send() }
+    Button("Send to \(list.name)") { send() }
       .buttonStyle(PillButton(prominent: prominent))
       .disabled(sending || unavailable != nil)
-      .help(unavailable ?? "Send to the Todoist Inbox with the inferred due date.")
-      .alert("Send to Todoist?", isPresented: $confirm) {
-        Button("Send to Todoist") { send(acknowledge: true) }
+      .help(unavailable ?? "Send to the \(list.name) Inbox with the inferred due date.")
+      .alert("Send to \(list.name)?", isPresented: $confirm) {
+        Button("Send to \(list.name)") { send(acknowledge: true) }
         Button("Cancel", role: .cancel) {}
-      } message: {
-        Text("Vahti sends this card's title, its inferred due date and time, and its link when it has one to Todoist's API (api.todoist.com), where it lands in your Inbox. This warning appears once; later sends are immediate. Remove the API token in Setup to stop.")
-      }
-      .alert("Could not send to Todoist", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+      } message: { Text(warning) }
+      .alert("Could not send to \(list.name)", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
         Button("OK", role: .cancel) {}
       } message: { Text(error ?? "") }
   }
@@ -587,7 +617,7 @@ struct TodoistSendButton: View {
     onSendingChanged(true)
     Task {
       defer { sending = false; onSendingChanged(false) }
-      switch await store.sendToTodoist(card, acknowledge: acknowledge) {
+      switch await store.send(card, to: list, acknowledge: acknowledge) {
       case .sent: finished()
       case .needsWarning: confirm = true
       case .failed(let message): error = message
@@ -1480,9 +1510,9 @@ struct SetupView: View {
           calendarsPanel
         }
     }
-    Panel(title: "OpenTodo", footer: "Your active tasks, read-only from your own OpenTodo server every few minutes. Vahti can search them and answer questions about them, and leaves them off its own lists. Create a read-only API token in OpenTodo Settings, Integrations, API tokens. The address and token are stored only on this Mac. Encrypted accounts can't be read.") {
+    Panel(title: "OpenTodo", footer: "Your active tasks, read from your own OpenTodo server every few minutes. Vahti can search them and answer questions about them, and leaves them off its own lists. Create an API token in OpenTodo Settings, Integrations, API tokens: Read only is enough for reading, Full access also lets you send cards to your Inbox. The address and token are stored only on this Mac. Encrypted accounts can't be read.") {
       if store.settings?.opentodo == true {
-        row("Read tasks", "Server connected.", symbol: "checklist") {
+        row("Read tasks", store.brief?.opentodoSend == true ? "Server connected. Cards you send land in your OpenTodo Inbox." : "Server connected. The token can only read; connect again with a Full access token to send cards.", symbol: "checklist") {
           Button("Disconnect") { Task { await store.disconnectOpentodo() } }.buttonStyle(TextButton())
         }
         if let error = store.settings?.opentodoError {

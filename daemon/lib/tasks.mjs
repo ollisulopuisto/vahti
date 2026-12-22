@@ -69,7 +69,7 @@ const openApp = (r) => {
 }
 
 // Used by the native Confirm action and other explicit owner marks. A caller may give the
-// reason ("Sent to Todoist"); without one the mark is the owner's own, made in the timeline.
+// reason ("Sent to Todoist", "Sent to OpenTodo"); without one the mark is the owner's own, made in the timeline.
 export function markTask(db, id, status, { reason: given } = {}) {
   if (!['done', 'dismissed', 'open', 'snoozed'].includes(status)) throw Error('bad status')
   const reason = given ?? (status === 'snoozed' ? `until ${plusDays(today(), 1)}` : 'marked in the timeline')

@@ -1629,6 +1629,12 @@ struct CardMotion: ViewModifier {
   }
 }
 
+// How a finished card was finished, in a few words.
+func doneLine(_ card: Card) -> String {
+  if let reason = card.reason, reason.hasPrefix("Sent to ") { return reason }
+  return card.state == "done" ? "You marked it done" : howDone(card.reason) ?? "Done"
+}
+
 // Format completion evidence as the speaker and their quoted message, without the internal evidence prefix.
 func howDone(_ reason: String?) -> String? {
   guard var r = reason?.trimmingCharacters(in: .whitespaces), !r.isEmpty else { return nil }
@@ -2028,7 +2034,7 @@ struct DoneRow: View {
       Image(systemName: merged ? "arrow.triangle.merge" : "checkmark.circle.fill").font(.system(size: 15))
         .foregroundStyle(merged ? Color.secondary : Color(red: 0.45, green: 0.95, blue: 0.62).opacity(0.8))
       VStack(alignment: .leading, spacing: 2) {
-        Text(card.reason == "Sent to Todoist" ? "Sent to Todoist" : card.state == "done" ? "You marked it done" : howDone(card.reason) ?? "Done").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        Text(doneLine(card)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
         Text(card.headline).font(.callout).strikethrough().foregroundStyle(.secondary).lineLimit(1)
       }
       Spacer(minLength: 4)
@@ -2411,7 +2417,7 @@ struct ItemPage: View {
               if card.maybe?.on == true { Button("Mine") { decide("mine") }.buttonStyle(.borderless) }
               if card.card == "appointment" { AppointmentCalendarButton(card: card) }
               Spacer(minLength: 0)
-              if card.source != "todoist" && card.source != "opentodo" { TodoistSendButton(card: card, finished: back, prominent: false, onSendingChanged: { exporting = $0 }) }
+              if card.source != "todoist" && card.source != "opentodo" { SendButtons(card: card, finished: back, prominent: false, onSendingChanged: { exporting = $0 }) }
             }.controlSize(.small).disabled(decision.busy)
           }
         }

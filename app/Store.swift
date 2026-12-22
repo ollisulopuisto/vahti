@@ -81,6 +81,8 @@ struct Brief: Codable {
   let owed: [Owed]?
   // The 08:00 or 20:00 brief, for two hours after it was due: the island's nudge, not a macOS notification.
   let moment: BriefMoment?
+  // Whether the saved OpenTodo token may add tasks; nil when no server is connected.
+  let opentodoSend: Bool?
 }
 
 struct BriefMoment: Codable {
@@ -292,6 +294,12 @@ struct Settings: Decodable {
   // An OpenTodo server and API token are saved on this Mac; neither comes back from the daemon.
   var opentodo: Bool? = nil
   var opentodoError: String? = nil
+}
+
+// The owner's own to-do apps a card can be sent to; the raw value is the daemon's name for each.
+enum TaskList: String {
+  case opentodo, todoist
+  var name: String { self == .opentodo ? "OpenTodo" : "Todoist" }
 }
 
 // Model connections expose only whether a saved key exists; the key never comes back from the daemon.
@@ -731,20 +739,20 @@ final class Store {
   var todoistWrite = TodoistKeychain.shared.hasToken
   func refreshTodoistWrite() { todoistWrite = TodoistKeychain.shared.hasToken }
 
-  enum TodoistSend { case sent, needsWarning, failed(String) }
-  // One click: the card goes to the Todoist Inbox and closes here. The daemon warns once before
+  enum CardSend { case sent, needsWarning, failed(String) }
+  // One click: the card goes to that list's Inbox and closes here. The daemon warns once before
   // the first send ever (acknowledge carries the owner's OK), then every send goes straight out.
-  func sendToTodoist(_ card: Card, acknowledge: Bool) async -> TodoistSend {
+  func send(_ card: Card, to list: TaskList, acknowledge: Bool) async -> CardSend {
     struct Reply: Decodable { let ok: Bool; let needsWarning: Bool?; let error: String? }
-    guard let reply: Reply = await post("/api/todoist/send", ["id": card.id, "acknowledge": acknowledge]) else { return .failed("The daemon isn't answering.") }
+    guard let reply: Reply = await post("/api/\(list.rawValue)/send", ["id": card.id, "acknowledge": acknowledge]) else { return .failed("The daemon isn't answering.") }
     if reply.needsWarning == true { return .needsWarning }
     if reply.ok == true {
-      settings?.todoistSendWarned = true
+      if list == .todoist { settings?.todoistSendWarned = true }
       if let b: Brief = await fresh("/api/brief") { brief = b }
       if page == .done { await loadCompleted() }
       return .sent
     }
-    return .failed(reply.error ?? "Todoist could not be reached. Check the connection and try again.")
+    return .failed(reply.error ?? "\(list.name) could not be reached. Check the connection and try again.")
   }
 
   func loadCalendars() async {
@@ -787,14 +795,14 @@ final class Store {
     struct Reply: Decodable { let ok: Bool; let opentodo: Bool?; let error: String? }
     let reply: Reply? = await post("/api/opentodo", ["server": server, "apiToken": token])
     settings?.opentodo = reply?.opentodo
-    if reply?.ok == true { return nil }
+    if reply?.ok == true { await loadBrief(); return nil }
     return reply?.error ?? "That didn't work. Check the server address and the API token."
   }
 
   func disconnectOpentodo() async {
     struct Reply: Decodable { let ok: Bool; let opentodo: Bool? }
     let reply: Reply? = await post("/api/opentodo", ["disconnect": true])
-    if reply?.ok == true { settings?.opentodo = reply?.opentodo }
+    if reply?.ok == true { settings?.opentodo = reply?.opentodo; await loadBrief() }
   }
 
   func setSource(_ id: String, on: Bool) {
