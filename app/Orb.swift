@@ -2320,6 +2320,17 @@ struct ItemPage: View {
     }
   }
 
+  @ViewBuilder private var claims: some View {
+    if card.maybe?.on == true { Button("Mine") { decide("mine") }.buttonStyle(.borderless) }
+    if card.card == "appointment" { AppointmentCalendarButton(card: card) }
+  }
+
+  @ViewBuilder private var sends: some View {
+    if card.source != "todoist" && card.source != "opentodo" {
+      SendButtons(card: card, finished: back, prominent: false, onSendingChanged: { exporting = $0 })
+    }
+  }
+
   var body: some View {
     VStack(spacing: 0) {
       HStack {
@@ -2413,11 +2424,13 @@ struct ItemPage: View {
             })
           // Preserve #62's existing export/claim/calendar paths without making them triage decisions.
           if (card.source != "todoist" && card.source != "opentodo") || card.maybe?.on == true || card.card == "appointment" {
-            HStack(spacing: 12) {
-              if card.maybe?.on == true { Button("Mine") { decide("mine") }.buttonStyle(.borderless) }
-              if card.card == "appointment" { AppointmentCalendarButton(card: card) }
-              Spacer(minLength: 0)
-              if card.source != "todoist" && card.source != "opentodo" { SendButtons(card: card, finished: back, prominent: false, onSendingChanged: { exporting = $0 }) }
+            // On two lines when an appointment can also go to both to-do apps, so no label is cut.
+            ViewThatFits(in: .horizontal) {
+              HStack(spacing: 12) { claims; Spacer(minLength: 0); sends }
+              VStack(spacing: 8) {
+                HStack(spacing: 12) { claims; Spacer(minLength: 0) }
+                HStack(spacing: 12) { Spacer(minLength: 0); sends }
+              }
             }.controlSize(.small).disabled(decision.busy)
           }
         }
