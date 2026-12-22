@@ -7,6 +7,9 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Tasks from Todoist and OpenTodo no longer show on Vahti's lists, get heads-ups or go to Apple Reminders: they already have a list with their deadlines. Search and Ask still know them.
+
 ## [0.7.38] - 2026-12-22
 
 ### Added

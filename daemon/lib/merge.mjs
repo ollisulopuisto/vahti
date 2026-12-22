@@ -5,7 +5,7 @@ import { config } from './config.mjs'
 import { now } from './db.mjs'
 import { ask } from './resolve.mjs'
 import { ollamaUp, sameConversation } from './tagger.mjs'
-import { tasks } from './tasks.mjs'
+import { listedElsewhere, tasks } from './tasks.mjs'
 
 const N = config.me
 const HOUR = 3600
@@ -15,7 +15,7 @@ const clock = (ts) => new Intl.DateTimeFormat('en-GB', { timeZone: config.timezo
 const said = (t) => String(t.text || '').replace(/\s+/g, ' ').slice(0, 400)
 
 export async function mergeSame(db, limit = 2) {
-  const open = tasks(db, { days: 7 }).filter((t) => (t.state === 'open' || t.state === 'overdue') && !t.status)
+  const open = tasks(db, { days: 7 }).filter((t) => !listedElsewhere(t) && (t.state === 'open' || t.state === 'overdue') && !t.status)
   const asked = db.prepare('select 1 from merge_checked where a = ? and b = ?')
   const pairs = []
   for (const a of open) {

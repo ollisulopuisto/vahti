@@ -1480,7 +1480,7 @@ struct SetupView: View {
           calendarsPanel
         }
     }
-    Panel(title: "OpenTodo", footer: "Your active tasks, read-only from your own OpenTodo server every few minutes. Create a read-only API token in OpenTodo Settings, Integrations, API tokens. The address and token are stored only on this Mac. Encrypted accounts can't be read.") {
+    Panel(title: "OpenTodo", footer: "Your active tasks, read-only from your own OpenTodo server every few minutes. Vahti can search them and answer questions about them, and leaves them off its own lists. Create a read-only API token in OpenTodo Settings, Integrations, API tokens. The address and token are stored only on this Mac. Encrypted accounts can't be read.") {
       if store.settings?.opentodo == true {
         row("Read tasks", "Server connected.", symbol: "checklist") {
           Button("Disconnect") { Task { await store.disconnectOpentodo() } }.buttonStyle(TextButton())
@@ -1509,7 +1509,7 @@ struct SetupView: View {
         if let opentodoError { Text(opentodoError).font(.vahtiSmall).foregroundStyle(Vahti.dim).fixedSize(horizontal: false, vertical: true) }
       }
     }
-    Panel(title: "Todoist", footer: "Your active tasks, read from your own Todoist calendar feed every few minutes (Todoist Settings, Integrations, Calendar feed). The feed URL is checked once, then stored only on this Mac. Completing a task in Todoist clears its card here.") {
+    Panel(title: "Todoist", footer: "Your active tasks, read from your own Todoist calendar feed every few minutes (Todoist Settings, Integrations, Calendar feed). The feed URL is checked once, then stored only on this Mac. Vahti can search them and answer questions about them, and leaves them off its own lists.") {
       if store.settings?.todoist == true {
         row("Read tasks", "Calendar feed connected. Separate from permission to send tasks.", symbol: "checklist") {
           Button("Disconnect") { Task { await store.disconnectTodoist() } }.buttonStyle(TextButton())

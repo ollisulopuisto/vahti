@@ -10,7 +10,7 @@ import { now } from './db.mjs'
 import { recordCompletion, describe, evidence } from './resolve.mjs'
 import { sent } from './settings.mjs'
 import { burstOf, contextFor } from './tagger.mjs'
-import { tasks } from './tasks.mjs'
+import { listedElsewhere, tasks } from './tasks.mjs'
 
 const N = config.me
 const run = promisify(execFile)
@@ -75,7 +75,7 @@ export async function doubleCheck(db, limit = 1) {
   busy = true
   try {
     const asked = db.prepare('select 1 from tags where item_id = ? and deep_at is not null')
-    const open = tasks(db, { days: 7, stateRevision: true }).filter((t) => (t.state === 'open' || t.state === 'overdue') && !t.status && FIX.has(t.card) && !callIntent(t)
+    const open = tasks(db, { days: 7, stateRevision: true }).filter((t) => !listedElsewhere(t) && (t.state === 'open' || t.state === 'overdue') && !t.status && FIX.has(t.card) && !callIntent(t)
       && t.ts < now() - WAIT && !asked.get(t.id))
     const mark = db.prepare('update tags set deep_at = ? where item_id = ?')
     let checked = 0
