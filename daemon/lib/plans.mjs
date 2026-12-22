@@ -137,8 +137,10 @@ const NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday',
 // Rows that share a chat, a weekday and a word, as the plans they really are: one per name, so Hide, the time and the
 // title never cross from one plan to another ("Fencing training", "Fencing dinner"). A plan is weekly when a message
 // says so, or when the same thing is named in different weeks. A shorter name for the same thing ("Training") joins the
-// one plan it fits, on a day they share or as a series at the same time.
-const latestStart = (rows) => rows.filter((r) => r.starts).at(-1)?.starts
+// one plan it fits, on a day they share or as a series, unless their times differ: two lines for one plan that moved is
+// better than one line, and one Hide, for two appointments.
+const starts = (rows) => rows.map((r) => r.starts).filter(Boolean)
+const agree = (a, b) => !a.length || !b.length || a.some((x) => b.includes(x))
 function split(rows) {
   const byName = new Map()
   for (const r of rows.filter((x) => !x.cancelled)) {
@@ -154,7 +156,7 @@ function split(rows) {
   for (const p of [...byName.values()].sort((a, b) => b.name.length - a.name.length)) {
     p.weekly = p.rows.some((r) => r.weekly) || new Set(p.rows.map((r) => weekOf(r.day))).size > 1
     const same = only(plans.filter((q) => fits(p.name, q.name)
-      && (p.rows.some((r) => has(q, r.day)) || (p.weekly && q.weekly && latestStart(p.rows) === latestStart(q.rows)))))
+      && agree(starts(p.rows), starts(q.rows)) && (p.weekly && q.weekly || p.rows.some((r) => has(q, r.day)))))
     if (same) { same.rows.push(...p.rows); same.weekly ||= p.weekly } else plans.push(p)
   }
   // "Training is off on Friday" calls off the one plan it names, in full or in short. A longer name ("Fencing dinner"

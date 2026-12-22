@@ -81,10 +81,15 @@ test('plans that only share a word stay apart when one of them is weekly, or bot
   [['Fencing training', true, '17:00', ['a', 'c']], ['Fencing dinner', true, '20:00', ['b', 'd']]])
 })
 
-test('a shorter name on the same day is the same plan, and a cancellation reaches the plan it names', () => {
-  const [p, ...rest] = group([row('a', '2028-02-04', 'Fencing training', '17:00'), row('b', '2028-02-04', 'Training', '18:00', { ts: at('2028-02-03') + 1 })])
+test('a shorter name on the same day is the same plan unless the times differ, and a cancellation reaches the plan it names', () => {
+  const [p, ...rest] = group([row('a', '2028-02-04', 'Fencing training', '17:00'), row('b', '2028-02-04', 'Training', '', { ts: at('2028-02-03') + 1 })])
   assert.equal(rest.length, 0)
-  assert.deepEqual([p.starts, p.items], ['18:00', ['a', 'b']])
+  assert.deepEqual([p.starts, p.items], ['17:00', ['a', 'b']])
+  const nurse = (more) => group([row('a', '2028-02-04', 'School meeting with nurse', '09:00', more), row('b', '2028-02-04', 'School meeting', '16:00', more)])
+  assert.deepEqual(nurse().map((x) => [x.starts, x.items]), [['09:00', ['a']], ['16:00', ['b']]])
+  assert.equal(nurse({ weekly: 1 }).length, 2)
+  // The same name at a new time is still one plan that moved.
+  assert.deepEqual(group([row('a', '2028-02-04', 'School meeting', '09:00'), row('b', '2028-02-04', 'School meeting', '16:00')]).map((x) => x.starts), ['16:00'])
   const [training, dinner] = group([row('a', '2028-02-04', 'Fencing training', '17:00', { weekly: 1 }), row('b', '2028-02-11', 'Fencing dinner', '20:00'),
     row('c', '2028-02-11', 'Fencing dinner', '', { cancelled: 1 })])
   assert.deepEqual([...training.off], [])
