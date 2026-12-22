@@ -475,7 +475,7 @@ const line = (t) => {
   if (t.amount) bits.push(t.amount)
   return `${t.summary} (${bits.join(', ')})`
 }
-const eventLine = (e) => `${e.allDay ? 'all day' : timeLabel(e.ts)} ${e.text}`
+const eventLine = (e) => `${e.allDay ? 'all day' : span(e)} ${e.text}`
 
 // Provide explicitly dated day summaries so the model does not infer weekdays from old messages.
 export function daysText(db, from, to, { evidenceLabels = false } = {}) {

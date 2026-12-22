@@ -18,7 +18,7 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 
 ### Fixed
 - A date like "12.12." in a chat is no longer read as a time, so it can't make a meeting at noon on the day it was said. Ported from Kier 0.8.8.
-- A Vahti that can't start no longer fills its log with the same line every few seconds. Ported from Kier 0.7.10.
+- When macOS won't run Vahti's background part, the log no longer gets the same line every few seconds. Ported from Kier 0.7.10.
 - The window is called "Vahti" instead of "Untitled". Ported from Kier 0.7.10.
 
 ## [0.7.37] - 2026-12-13

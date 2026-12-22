@@ -12,7 +12,7 @@ process.env.VAHTI_DATA_DIR = join(root, 'vault')
 mkdirSync(process.env.VAHTI_DATA_DIR, { recursive: true })
 after(() => rmSync(root, { recursive: true, force: true }))
 const { open, addItems, now } = await import('../lib/db.mjs')
-const { brief, tasks, events, today, plusDays, dayRange } = await import('../lib/tasks.mjs')
+const { brief, briefText, tasks, events, today, plusDays, dayRange } = await import('../lib/tasks.mjs')
 const { syncReminders } = await import('../lib/reminders.mjs')
 const { collect } = await import('../collectors/calendar.mjs')
 
@@ -49,6 +49,15 @@ test('tomorrow\'s line says when an event ends, or that it lasts all day', (t) =
   const keep = db.prepare("insert into heads_up (key, important, label, at) values (?, 1, '', ?)")
   for (const e of events(db, day, day)) if (e.text !== 'Conference') keep.run(`${e.id}@${day}`, now())
   assert.deepEqual(brief(db).day.map((l) => [l.text, l.when]).sort(), [['Kite fitting', 'Tomorrow 14:00-15:00'], ['Lucija visits', 'Tomorrow, all day']])
+})
+
+test('the brief as text says when an event ends too', (t) => {
+  const db = open(':memory:'); t.after(() => db.close())
+  collect(db)
+  const text = briefText(brief(db))
+  assert.match(text, /14:00-15:00 Kite fitting/)
+  assert.match(text, /all day Lucija visits/)
+  assert.match(text, /09:00 Conference/)
 })
 
 test('a dated card carries the time it is due, and only a time that was said', (t) => {

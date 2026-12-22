@@ -3,6 +3,7 @@ import { background } from '../lib/background.mjs'
 import { initializeGmail } from '../lib/google.mjs'
 import { readSecret, signedFetch } from '../lib/http-auth.mjs'
 import { notify } from '../lib/notify.mjs'
+import { waitUntilReady } from '../lib/ready.mjs'
 import { syncCallbacks } from '../lib/callbacks.mjs'
 import { sent } from '../lib/settings.mjs'
 import { configureModelUsage } from '../lib/model-provider.mjs'
@@ -232,13 +233,8 @@ async function openApp() {
   if (!loaded()) install()
   // Read the owner's secret locally; a fresh nonce proves the listener before any browser launch.
   const token = () => readSecret(tokenPath)
-  let ready = false
-  // Ten seconds is usual; a first start or a Mac just waking may need more. One that main.swift wrote down as unable to
-  // start isn't waited for any longer.
-  for (let i = 0; i < 120 && !(i >= 40 && existsSync(resolve(dataDir, 'launch-failure.json'))); i++) {
-    try { if ((await signedFetch(token(), `${url}/api/status`)).ok) { ready = true; break } } catch {}
-    await new Promise((r) => setTimeout(r, 250))
-  }
+  const ready = await waitUntilReady(async (signal) => (await signedFetch(token(), `${url}/api/status`, { signal })).ok,
+    () => existsSync(resolve(dataDir, 'launch-failure.json')))
   if (!ready) throw Error('DAEMON_UNAVAILABLE')
   const todo = (await steps(db)).some((s) => s.status === 'todo' && s.action)
   // Inside Vahti.app the page opens in Vahti's own window; from a terminal, in the browser.
