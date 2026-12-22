@@ -23,12 +23,17 @@ test('a background copy that takes the connection and never answers does not hol
 
 test('a failure already written down shortens the wait', async () => {
   const hung = (signal) => new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)))
-  const keep = setInterval(() => {}, 50)
-  try {
-    const [ready, took] = await timed(() => waitUntilReady(hung, () => true, wait))
-    assert.equal(ready, false)
-    assert.ok(took >= 250 && took < 850, `gave up after ${took} ms`)
-  } finally { clearInterval(keep) }
+  const [ready, took] = await timed(() => waitUntilReady(hung, () => true, wait))
+  assert.equal(ready, false)
+  assert.ok(took >= 250 && took < 850, `gave up after ${took} ms`)
+})
+
+test('a failure written down while a request hangs shortens the wait too', async () => {
+  const hung = (signal) => new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)))
+  const began = performance.now()
+  const [ready, took] = await timed(() => waitUntilReady(hung, () => performance.now() - began > 40, { usual: 150, most: 900, each: 900, pause: 10 }))
+  assert.equal(ready, false)
+  assert.ok(took >= 100 && took < 600, `gave up after ${took} ms`)
 })
 
 test('one that answers late is still ready', async () => {
