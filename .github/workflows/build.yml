@@ -13,6 +13,11 @@ on:
         required: false
         type: boolean
         default: true
+      publish:
+        description: 'Publish as release vVERSION, which installed copies are offered as an update (main only)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,6 +40,36 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
+
+      # Before the long build: everything that would stop a release at the end. Also the public half of the update
+      # key (docs/updates.md), only for builds of main and version tags.
+      - name: Check release settings
+        id: updates
+        env:
+          VAHTI_SPARKLE_PRIVATE_KEY: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && secrets.SPARKLE_PRIVATE_KEY || '' }}
+          PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+          NOTARIZE: ${{ github.event_name == 'workflow_dispatch' && inputs.notarize }}
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' app/Info.plist)
+          build=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' app/Info.plist)
+          if [ "$PUBLISH" = true ]; then
+            [ "$GITHUB_REF" = refs/heads/main ] || fail "Publish only from main."
+            [ "$NOTARIZE" = true ] || fail "Publishing needs a notarized build."
+            [ -n "$VAHTI_SPARKLE_PRIVATE_KEY" ] || fail "Publishing needs the SPARKLE_PRIVATE_KEY secret (docs/updates.md)."
+            tags=$(git ls-remote --tags origin "refs/tags/v$version")
+            [ -z "$tags" ] || fail "v$version is already tagged: raise the version first."
+          fi
+          if [ -n "$VAHTI_SPARKLE_PRIVATE_KEY" ]; then
+            key=$(node scripts/update-feed.mjs public-key)
+            echo "public_key=$key" >> "$GITHUB_OUTPUT"
+            case "$GITHUB_REF" in
+              refs/tags/v*) [ "$GITHUB_REF" = "refs/tags/v$version" ] || fail "The tag is not v$version."; PUBLISH=true ;;
+            esac
+            [ "$PUBLISH" != true ] || node scripts/update-feed.mjs check "$version" "$build"
+          else
+            echo "No update signing key: this build will not update itself."
+          fi
 
       - name: Set up Bun
         # npm, not oven-sh/setup-bun: the action downloads Bun from the oven-sh/bun
@@ -112,6 +147,7 @@ jobs:
       - name: Build and Package App
         env:
           DMG_WELCOME_CAPTURE_LOG: "1"
+          VAHTI_SPARKLE_PUBLIC_KEY: ${{ steps.updates.outputs.public_key }}
         run: |
           SHOULD_NOTARIZE="${{ (github.event_name == 'workflow_dispatch' && inputs.notarize) || startsWith(github.ref, 'refs/tags/v') }}"
           if [ "$SHOULD_NOTARIZE" = "true" ]; then
@@ -137,7 +173,7 @@ jobs:
         run: |
           bash scripts/verify-notarized.sh dist/Vahti.dmg
           version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' app/Info.plist)
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          if [ "${{ github.event_name == 'workflow_dispatch' && !inputs.publish }}" = "true" ]; then
             name="Vahti-$version-manual.${{ github.run_number }}-macos-arm64.dmg"
           else
             name="Vahti-$version-macos-arm64.dmg"
@@ -148,8 +184,24 @@ jobs:
           echo "Verified download: $name"
           cat "release/$name.sha256"
 
+      - name: Sign the update feed
+        id: feed
+        if: steps.updates.outputs.public_key != '' && ((github.event_name == 'workflow_dispatch' && inputs.publish) || startsWith(github.ref, 'refs/tags/v'))
+        env:
+          VAHTI_SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          plist() { /usr/libexec/PlistBuddy -c "Print :$1" dist/Vahti.app/Contents/Info.plist; }
+          version=$(plist CFBundleShortVersionString)
+          name="Vahti-$version-macos-arm64.dmg"
+          node scripts/update-feed.mjs appcast "release/$name" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/$name" \
+            "$version" "$(plist CFBundleVersion)" "$(plist LSMinimumSystemVersion)" "$(plist SUPublicEDKey)" > release/appcast.xml
+          xmllint --nonet --noout release/appcast.xml
+          node scripts/update-feed.mjs notes "$version" > "$RUNNER_TEMP/release-notes.md"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
       - name: Deliver manual notarized DMG to draft release
-        if: github.event_name == 'workflow_dispatch' && inputs.notarize
+        if: github.event_name == 'workflow_dispatch' && inputs.notarize && !inputs.publish
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: manual-vahti
@@ -164,9 +216,13 @@ jobs:
           files: release/*
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish && steps.feed.outputs.tag != '')
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
+          tag_name: ${{ steps.feed.outputs.tag || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          body_path: ${{ steps.feed.outputs.tag && format('{0}/release-notes.md', runner.temp) || '' }}
+          make_latest: true
           fail_on_unmatched_files: true
           files: release/*
         env:

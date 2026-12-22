@@ -762,7 +762,7 @@ if daemon {
   bar = Bar()
   companion = MainActor.assumeIsolated { Companion(store: viewer.store) }
   // Only the downloaded Vahti updates itself; a development build runs the daemon from a checkout.
-  if bundled {
+  if bundled, MainActor.assumeIsolated({ Updater.available }) {
     MainActor.assumeIsolated {
       updater = Updater()
       updater?.show = { companion?.showUpdate() }

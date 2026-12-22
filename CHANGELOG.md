@@ -8,6 +8,7 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 ## [Unreleased]
 
 ### Added
+- Vahti can update itself: published versions are signed with this fork's own key and offered beside the island. This starts with the first build made with the key, which has to be installed by hand.
 - If Vahti can't start, opening it says so, with Try Again and Show Log, instead of doing nothing. Ported from Kier 0.7.10.
 - Hide, on a line under Coming up, on the event page and in the timeline. A plan misread from a chat goes for good; a calendar event leaves Vahti's lists and stays in Calendar. Ported from Kier 0.8.8.
 
@@ -17,6 +18,7 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 - Birthdays on the calendar no longer get a heads-up. They stay in Calendar and in the day's events. Ported from Kier 0.8.8.
 
 ### Fixed
+- A build that can't verify updates no longer shows "Check for Updates…", which could only fail.
 - A date like "12.12." in a chat is no longer read as a time, so it can't make a meeting at noon on the day it was said. Ported from Kier 0.8.8.
 - When macOS won't run Vahti's background part, the log no longer gets the same line every few seconds. Ported from Kier 0.7.10.
 - The window is called "Vahti" instead of "Untitled". Ported from Kier 0.7.10.

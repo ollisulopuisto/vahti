@@ -3,8 +3,8 @@ import Sparkle
 import SwiftUI
 
 // Sparkle reads the signed appcast from the configured release feed. The island offers Update and Later.
-// Updates are off for now (SUEnableAutomaticChecks is false in Info.plist): the fork has no Sparkle signing key
-// pair yet, so a feed answer could not be verified. Turn checks back on once a key pair exists (build scripts).
+// Packaging adds the public key updates are signed for and turns the checks on (docs/updates.md). A build without the key
+// has no updater at all, since it couldn't verify what it was offered.
 // Update downloads, checks the signature, installs and restarts with progress shown in Vahti.
 // Only packaged builds update themselves; development builds run the daemon from a checkout.
 @MainActor final class Updater: NSObject, SPUUpdaterDelegate {
@@ -15,6 +15,8 @@ import SwiftUI
     @Published var notes = ""
     @Published var phase = Phase.available
   }
+
+  static var available: Bool { (Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String)?.isEmpty == false }
 
   let offer = Offer()
   // A newer Vahti found and not taken: hovering the island brings the card back, and the menu bar says so.

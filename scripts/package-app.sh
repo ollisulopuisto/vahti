@@ -10,6 +10,7 @@
 #   VAHTI_SIGN_IDENTITY    defaults to the first "Developer ID Application" in the keychain
 #   VAHTI_NOTARY_PROFILE   notarytool keychain profile, or a profile in VAHTI_NOTARY_PROFILES
 #                         (default: vahti). Create your own with notarytool store-credentials.
+#   VAHTI_SPARKLE_PUBLIC_KEY  the public key updates are signed for; without it this Vahti doesn't update itself
 #   VAHTI_NODE_VERSION     Node release to bundle (default: the latest 24.x LTS from nodejs.org)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -105,6 +106,13 @@ info['VahtiGoogleClientID'] = os.environ['VAHTI_GOOGLE_CLIENT_ID']
 with open(path, 'wb') as f: plistlib.dump(info, f)
 PYTHON
 /usr/libexec/PlistBuddy -c "Set :SUFeedURL ${VAHTI_UPDATE_FEED:-https://github.com/${VAHTI_PUBLIC_REPO:-ollisulopuisto/vahti}/releases/latest/download/appcast.xml}" "$APP/Contents/Info.plist"
+# Vahti updates itself only when it carries the public half of the key its updates are signed with (docs/updates.md).
+if [[ -n "${VAHTI_SPARKLE_PUBLIC_KEY:-}" ]]; then
+  /usr/libexec/PlistBuddy -c "Add :SUPublicEDKey string $VAHTI_SPARKLE_PUBLIC_KEY" -c "Set :SUEnableAutomaticChecks true" "$APP/Contents/Info.plist"
+  echo "Updates: on"
+else
+  echo "Updates: off (no VAHTI_SPARKLE_PUBLIC_KEY)"
+fi
 
 # The daemon with only what it runs on: no tests, no development packages.
 mkdir -p "$RES/daemon"

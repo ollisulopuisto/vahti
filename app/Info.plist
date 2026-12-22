@@ -40,8 +40,6 @@
 	<false/>
 	<key>SUFeedURL</key>
 	<string>__VAHTI_UPDATE_FEED__</string>
-	<key>SUPublicEDKey</key>
-	<string>/g86fi9Wo0VnN28uPjjqlAVyImS/rQLkxkYKV2VgOYQ=</string>
 	<key>SUScheduledCheckInterval</key>
 	<integer>21600</integer>
 </dict>
