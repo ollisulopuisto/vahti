@@ -8,14 +8,18 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 ## [Unreleased]
 
 ### Added
+- If Vahti can't start, opening it says so, with Try Again and Show Log, instead of doing nothing. Ported from Kier 0.7.10.
 - Hide, on a line under Coming up, on the event page and in the timeline. A plan misread from a chat goes for good; a calendar event leaves Vahti's lists and stays in Calendar. Ported from Kier 0.8.8.
 
 ### Changed
+- Reminders and other dated cards say when they're due: "today 15:00", "tomorrow", "Fri 14 Nov" or "overdue since Mon". Calendar events show when they end. Ported from Kier 0.7.10.
 - A plan read from a chat repeats every week only when a message says so, or when the same thing is named in different weeks. Plans with different names in the same chat stay separate. Ported from Kier 0.8.8.
 - Birthdays on the calendar no longer get a heads-up. They stay in Calendar and in the day's events. Ported from Kier 0.8.8.
 
 ### Fixed
 - A date like "12.12." in a chat is no longer read as a time, so it can't make a meeting at noon on the day it was said. Ported from Kier 0.8.8.
+- A Vahti that can't start no longer fills its log with the same line every few seconds. Ported from Kier 0.7.10.
+- The window is called "Vahti" instead of "Untitled". Ported from Kier 0.7.10.
 
 ## [0.7.37] - 2026-12-13
 
