@@ -3,11 +3,12 @@ import { background } from '../lib/background.mjs'
 import { initializeGmail } from '../lib/google.mjs'
 import { readSecret, signedFetch } from '../lib/http-auth.mjs'
 import { notify } from '../lib/notify.mjs'
+import { waitUntilReady } from '../lib/ready.mjs'
 import { syncCallbacks } from '../lib/callbacks.mjs'
 import { sent } from '../lib/settings.mjs'
 import { configureModelUsage } from '../lib/model-provider.mjs'
 import { execFileSync } from '../lib/child-process.mjs'
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { install, loaded, logPath, uninstall } from '../lib/agent.mjs'
 import { collectAll, collectInChild } from '../lib/collect.mjs'
@@ -232,11 +233,8 @@ async function openApp() {
   if (!loaded()) install()
   // Read the owner's secret locally; a fresh nonce proves the listener before any browser launch.
   const token = () => readSecret(tokenPath)
-  let ready = false
-  for (let i = 0; i < 40; i++) {
-    try { if ((await signedFetch(token(), `${url}/api/status`)).ok) { ready = true; break } } catch {}
-    await new Promise((r) => setTimeout(r, 250))
-  }
+  const ready = await waitUntilReady(async (signal) => (await signedFetch(token(), `${url}/api/status`, { signal })).ok,
+    () => existsSync(resolve(dataDir, 'launch-failure.json')))
   if (!ready) throw Error('DAEMON_UNAVAILABLE')
   const todo = (await steps(db)).some((s) => s.status === 'todo' && s.action)
   // Inside Vahti.app the page opens in Vahti's own window; from a terminal, in the browser.

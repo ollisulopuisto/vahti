@@ -167,7 +167,7 @@ export function tasks(db, { days = 14, sources, auth = authorization(sources ?? 
     const maybe = r.source !== 'reminders' && !r.from_me && r.confirmed !== 1 && ((r.second != null && r.second < SECOND.threshold) || r.quiet === 1)
     delete r.reply
     delete r.raw_text
-    return { ...r, from_me: !!r.from_me, state, reason, maybe, open_app: openApp(r) }
+    return { ...r, from_me: !!r.from_me, state, reason, maybe, open_app: openApp(r), due_time: r.due ? clockOf(r) : null }
   })
   // The query window travels with the result so completed() can tell whether a
   // precomputed list actually covers its own lookback before reusing it.
@@ -197,7 +197,7 @@ export function events(db, fromIso, toIso, { sources, auth = authorization(sourc
   const calendar = (sources && !sources.includes('calendar')) || isOff('calendar') ? []
     : db.prepare(`select id, thread, ts, text, meta, id in (select id from hidden_events) hidden from items
       where source = 'calendar' and ts >= ? and ts < ? order by ts`).all(from, to)
-      .map((e) => ({ ...e, allDay: JSON.parse(e.meta || '{}').allDay, day: isoDay(e.ts) }))
+      .map((e) => { const m = JSON.parse(e.meta || '{}'); return { ...e, allDay: m.allDay, ...(m.end && { end: m.end }), day: isoDay(e.ts) } })
   let chats = planEvents(db, fromIso, toIso, { sources })
   if (calendar.length && chats.length) {
     const timedByDay = new Map()
@@ -377,7 +377,7 @@ function ahead(db, b) {
   const asked = db.prepare('select important, label, context from heads_up where key = ?')
   const when = (x) => `${x.day} ${x.ts ? timeLabel(x.ts) : '99:99'}`
   return [
-    ...b.soon.events.filter((e) => !birthday(e)).map((e) => ({ id: e.id, day: e.day, ts: e.allDay ? null : e.ts, text: e.text, h: asked.get(`${e.id}@${e.day}`) })),
+    ...b.soon.events.filter((e) => !birthday(e)).map((e) => ({ id: e.id, day: e.day, ts: e.allDay ? null : e.ts, end: e.end || null, allDay: !!e.allDay, text: e.text, h: asked.get(`${e.id}@${e.day}`) })),
     ...b.soon.tasks.filter(announced).map((t) => ({ id: t.id, card: t.id, day: t.due, ts: null, text: t.summary, from: from(t), h: asked.get(`${t.id}@${t.due}`) })),
   ].filter((x) => x.h?.important === 1).map((x) => ({ ...x, label: x.h.label || x.text, context: x.h.context || null }))
     .sort((x, y) => when(x).localeCompare(when(y)))
@@ -406,18 +406,21 @@ export function clockOf(t) {
   return `${String(h).padStart(2, '0')}:${m[2] ?? m[3]}`
 }
 
+// An event's time as it reads on a line: "14:00", or "14:00-15:00" when its end is known.
+const span = (e) => `${timeLabel(e.ts)}${e.end ? `-${timeLabel(e.end)}` : ''}`
+
 function dayList(b) {
   const at = now()
   const clock = clockOf
   const lines = [
-    ...b.today.events.filter((e) => !e.allDay && e.ts > at).slice(0, 2).map((e) => ({ id: e.id, card: null, when: timeLabel(e.ts), text: e.text })),
+    ...b.today.events.filter((e) => !e.allDay && e.ts > at).slice(0, 2).map((e) => ({ id: e.id, card: null, when: span(e), text: e.text })),
     ...b.forgotten.map((t) => ({ id: t.id, card: t.id, when: 'Overdue', text: t.summary, detail: from(t) })),
     ...b.today.tasks.map((t) => ({ id: t.id, card: t.id, when: clock(t) || 'Today', text: t.summary, detail: from(t) })),
   ]
   const day = plusDays(b.date, 1)
-  const tomorrow = b.ahead.filter((x) => x.day === day).slice(0, 2).map((x) => ({ id: x.id, card: x.card || null, when: x.ts ? `Tomorrow ${timeLabel(x.ts)}` : 'Tomorrow', text: x.label, detail: x.context || x.from || null }))
+  const tomorrow = b.ahead.filter((x) => x.day === day).slice(0, 2).map((x) => ({ id: x.id, card: x.card || null, when: x.ts ? `Tomorrow ${span(x)}` : x.allDay ? 'Tomorrow, all day' : 'Tomorrow', text: x.label, detail: x.context || x.from || null }))
   // Show the next upcoming item when space permits, including on quiet days.
-  const later = b.ahead.filter((x) => x.day > day).slice(0, 1).map((x) => ({ id: x.id, card: x.card || null, when: `${weekday(x.day)}${x.ts ? ` ${timeLabel(x.ts)}` : ''}`, text: x.label, detail: x.context || x.from || null }))
+  const later = b.ahead.filter((x) => x.day > day).slice(0, 1).map((x) => ({ id: x.id, card: x.card || null, when: `${weekday(x.day)}${x.ts ? ` ${span(x)}` : x.allDay ? ', all day' : ''}`, text: x.label, detail: x.context || x.from || null }))
   const out = [...lines.slice(0, DAY_LINES - Math.min(1, tomorrow.length)), ...tomorrow].slice(0, DAY_LINES)
   return out.length < DAY_LINES ? [...out, ...later] : out
 }
@@ -472,7 +475,7 @@ const line = (t) => {
   if (t.amount) bits.push(t.amount)
   return `${t.summary} (${bits.join(', ')})`
 }
-const eventLine = (e) => `${e.allDay ? 'all day' : timeLabel(e.ts)} ${e.text}`
+const eventLine = (e) => `${e.allDay ? 'all day' : span(e)} ${e.text}`
 
 // Provide explicitly dated day summaries so the model does not infer weekdays from old messages.
 export function daysText(db, from, to, { evidenceLabels = false } = {}) {

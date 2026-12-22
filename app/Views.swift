@@ -5,6 +5,7 @@ import SwiftUI
 private let dayFormat: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.dateFormat = "EEE d MMM"; return f }()
 private let longFormat: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.dateFormat = "EEEE d MMMM"; return f }()
 private let clock: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH:mm"; return f }()
+private let weekdayFormat: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.dateFormat = "EEE"; return f }()
 
 func dayLabel(_ date: Date) -> String {
   let cal = Calendar.current
@@ -49,10 +50,35 @@ extension Card {
     return "Open chat"
   }
 
+  // When a dated card is due, as a person says it: "today 15:00", "tomorrow", "Fri 14 Nov", "overdue since Mon".
+  // Only while it's still to do; nil without a date.
+  var dueLabel: String? {
+    guard let due, let day = isoDay.date(from: due), ["open", "overdue", "snoozed"].contains(state ?? "open") else { return nil }
+    let cal = Calendar.current
+    let today = cal.startOfDay(for: Date())
+    let time = due_time.map { " \($0)" } ?? ""
+    if day < today {
+      let days = cal.dateComponents([.day], from: day, to: today).day ?? 0
+      return "overdue since \(days == 1 ? "yesterday" : days < 7 ? weekdayFormat.string(from: day) : dayFormat.string(from: day))"
+    }
+    if cal.isDateInToday(day) {
+      let parts = (due_time ?? "").split(separator: ":").compactMap { Int($0) }
+      if parts.count == 2, let at = cal.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: day), at < Date() {
+        return "overdue since\(time)"
+      }
+      return "today\(time)"
+    }
+    if cal.isDateInTomorrow(day) { return "tomorrow\(time)" }
+    return dayFormat.string(from: day) + time
+  }
+
   var kicker: String {
-    // One of your own reminders ("Your reminders" in Setup): its list, not a chat.
-    if source == "reminders" { return needsConfirmation ? suggestionLabel : "Your reminder in \(thread ?? "Reminders")" }
-    let when = "\(dateLabel(ts)) \(timeLabel(ts))"
+    // One of your own reminders ("Your reminders" in Setup): its list, not a chat, and when it's due.
+    if source == "reminders" { return needsConfirmation ? suggestionLabel : "Your reminder in \(thread ?? "Reminders")\(dueLabel.map { ", \($0)" } ?? "")" }
+    // A dated card says when it's due; otherwise when it was said. A missed call keeps the time of the call.
+    let said = "\(dateLabel(ts)) \(timeLabel(ts))"
+    let due = dueLabel
+    let when = due.map { $0.hasPrefix("overdue") ? $0 : "due \($0)" } ?? said
     let who = self.who
     // A reply on Threads or X is filed under its conversation's id ("Threads:4020…"): the site is the place.
     let place = source == "social" ? " on \(thread?.split(separator: ":").first.map(String.init) ?? "the web")"
@@ -65,12 +91,12 @@ extension Card {
         return "You promised to call \(thread ?? who), \(dateLabel(at)) \(timeLabel(at))"
       }
       let count = details?["count"] as? Int ?? 1
-      return "\(count == 1 ? "Missed call" : "\(count) missed calls") from \(thread ?? who), \(when)"
+      return "\(count == 1 ? "Missed call" : "\(count) missed calls") from \(thread ?? who), \(said)"
     case "ask": return "\(who) is waiting on your answer, \(when)"
     case "promise": return "You promised\(place), \(when)"
     case "reply": return "\(who) is waiting for your reply\(place), \(when)"
     case "payment": return "\(who) is waiting for payment, \(when)"
-    case "appointment": return "Appointment, from \(who)\(place), \(when)"
+    case "appointment": return "Appointment, from \(who)\(place), \(due ?? said)"
     case "stalled": return "\(who) left this in “\(thread ?? "a session")”, \(when)"
     default:
       if source == "notifications" { return "\(thread ?? "An app"): \(who), \(when)" }
@@ -449,7 +475,7 @@ struct EventRow: View {
       IconTile(symbol: "calendar")
       VStack(alignment: .leading, spacing: 2) {
         Text(event.text).font(.vahtiCardTitle)
-        Text((withDay ? dayLabel(event.day) + ", " : "") + (event.allDay == true ? "all day" : timeLabel(event.ts)))
+        Text((withDay ? dayLabel(event.day) + ", " : "") + (event.allDay == true ? "all day" : timeLabel(event.ts) + (event.end.map { "-" + timeLabel($0) } ?? "")))
           .font(.vahtiSmall).foregroundStyle(Vahti.faint)
       }
       Spacer(minLength: 0)
