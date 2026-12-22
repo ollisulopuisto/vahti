@@ -1,7 +1,7 @@
 // Send to OpenTodo: one click puts a card in the Inbox of the owner's own OpenTodo server and closes it here. It uses the
 // connection saved in Setup, so the token must be one that may add tasks. The first send after connecting is warned about
 // once. OpenTodo owns the task and its reminders from there.
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { config } from './config.mjs'
 import { connection, fetchMe, mayWrite, noteWrite, readServer } from './opentodo.mjs'
 import { save } from './settings.mjs'
@@ -51,11 +51,15 @@ async function post({ server, token }, body, key, fetcher) {
   throw Error('OPENTODO_REFUSED')
 }
 
-// The key makes a retry after a lost answer find the first task instead of adding a twin.
+// The key makes a retry after a lost answer find the task instead of adding a twin. Once OpenTodo says that task was
+// finished or thrown away, the next key in the same row is used, so a retry finds the replacement too.
+const MAX_REPLACEMENTS = 20
 export async function createTask(connected, id, body, { fetcher = fetch } = {}) {
-  const key = createHash('sha256').update(`${id}\n${JSON.stringify(body)}`).digest('hex')
-  if (await post(connected, body, key, fetcher)) return
-  if (!(await post(connected, body, randomUUID(), fetcher))) throw Error('OPENTODO_REFUSED')
+  for (let n = 0; n <= MAX_REPLACEMENTS; n++) {
+    const key = createHash('sha256').update(JSON.stringify([id, body, n])).digest('hex')
+    if (await post(connected, body, key, fetcher)) return
+  }
+  throw Error('OPENTODO_REFUSED')
 }
 
 export async function sendCard(db, id, { acknowledge = false, fetcher = fetch } = {}) {

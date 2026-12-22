@@ -110,6 +110,22 @@ test('a card put back after its task was finished, trashed or purged is added ag
   }
 })
 
+test('a lost answer for a replacement finds that replacement again', async (t) => {
+  const db = vault(t), todo = await connected(t)
+  card(db, 'again')
+  const send = (fetcher = todo.fetcher) => sendCard(db, 'again', { acknowledge: true, fetcher })
+  const finish = () => { for (const made of todo.made.values()) made.completed_at = 1; markTask(db, 'again', 'open') }
+  await send()
+  finish()
+  const dropsNew = async (url, init) => { const r = await todo.fetcher(url, init); if (r.status === 201) throw Error('down'); return r }
+  await assert.rejects(send(dropsNew), /OPENTODO_UNREACHABLE/)
+  assert.deepEqual(await send(), { ok: true })
+  assert.equal(todo.made.size, 2)
+  finish()
+  assert.deepEqual(await send(), { ok: true })
+  assert.equal(todo.made.size, 3)
+})
+
 test('nothing is posted when it cannot be sent, and the card stays open', async (t) => {
   const db = vault(t)
   card(db, 'plain')
