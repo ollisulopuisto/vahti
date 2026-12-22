@@ -22,8 +22,9 @@ class ItemPageTest(unittest.TestCase):
             models = store[store.index('struct Flag:'):store.index('\nstruct Event:')]
             models += store[store.index('struct Context:'):store.index('\nstruct Item:')]
             models += store[store.index('struct Handoff:'):store.index('// One of your conversations')]
+            models += store[store.index('enum TaskList:'):store.index('// Model connections expose only')]
             labels = views[:views.index('// Each kind of task')]
-            auxiliary = views[views.index('struct TodoistSendButton:'):views.index('struct CardRow:')]
+            auxiliary = views[views.index('struct SendButtons:'):views.index('struct CardRow:')]
             design = (ROOT / 'app/Design.swift').read_text()
             styles = design[design.index('struct PillButton:'):design.index('// \"Show\" and \"Hide\"')]
             (out / 'Production.swift').write_text('import AppKit\nimport SwiftUI\nimport Observation\n' + models + labels + styles + auxiliary + page + input_bar)
@@ -42,8 +43,11 @@ let viewer = StubViewer()
   var context: Context?
   var contextLoading = false
   var todoistWrite = true
-  enum TodoistSend { case sent, needsWarning, failed(String) }
-  func sendToTodoist(_ c: Card, acknowledge: Bool) async -> TodoistSend { .needsWarning }
+  // Both to-do apps set up: the widest the footer's row gets.
+  struct Brief { var opentodoSend: Bool? = true }
+  var brief: Brief? = Brief()
+  enum CardSend { case sent, needsWarning, failed(String) }
+  func send(_ c: Card, to list: TaskList, acknowledge: Bool) async -> CardSend { .needsWarning }
   func addToCalendar(_ c: Card) async -> Bool { false }
   var chats: [String: [String]] = [:]
   var asking: Set<String> = []
