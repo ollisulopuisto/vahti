@@ -7,6 +7,16 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 
 ## [Unreleased]
 
+### Added
+- Hide, on a line under Coming up, on the event page and in the timeline. A plan misread from a chat goes for good; a calendar event leaves Vahti's lists and stays in Calendar. Ported from Kier 0.8.8.
+
+### Changed
+- A plan read from a chat repeats every week only when a message says so, or when the same thing is named in different weeks. Plans with different names in the same chat stay separate. Ported from Kier 0.8.8.
+- Birthdays on the calendar no longer get a heads-up. They stay in Calendar and in the day's events. Ported from Kier 0.8.8.
+
+### Fixed
+- A date like "12.12." in a chat is no longer read as a time, so it can't make a meeting at noon on the day it was said. Ported from Kier 0.8.8.
+
 ## [0.7.37] - 2026-12-13
 
 ### Changed

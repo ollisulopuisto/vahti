@@ -35,7 +35,7 @@ import { remove as removeItems } from './privacy.mjs'
 import { connectOpentodo, disconnectOpentodo, opentodoConnected } from './opentodo.mjs'
 import { connectTodoist, disconnectTodoist, todoistConnected } from './todoist.mjs'
 import { sendCard as sendCardToTodoist, sendWarned as todoistSendWarned } from './todoist-send.mjs'
-import { markTask, donePage, brief, briefText, dayRange, icsFor, isoDay, plusDays, tasks, today } from './tasks.mjs'
+import { hideEvent, markTask, donePage, brief, briefText, dayRange, icsFor, isoDay, plusDays, tasks, today } from './tasks.mjs'
 import { phoneItems } from './phone.mjs'
 import { syncReminders } from './reminders.mjs'
 import { quick as findQuick, understood as findUnderstood, warm as findWarm } from './find.mjs'
@@ -410,6 +410,10 @@ export function serve(db, { install, port = config.port } = {}) {
         if (!['done', 'dismissed', 'open', 'snoozed'].includes(status)) return json(res, { error: 'bad status' }, 400)
         markTask(db, id, status)
         return json(res, { ok: true })
+      }
+      if (url.pathname === '/api/event/hide' && post) {
+        const { id } = JSON.parse(requestBody)
+        return hideEvent(db, String(id || '')) ? json(res, { ok: true }) : json(res, { error: 'no such event' }, 404)
       }
       if (url.pathname === '/api/calendar' && post) {
         const body = requestBody

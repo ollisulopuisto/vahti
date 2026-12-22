@@ -1935,7 +1935,8 @@ struct CompanionView: View {
             Text("Coming up").font(.caption.weight(.medium)).foregroundStyle(.secondary)
               .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(.top, 14).padding(.bottom, 2)
             ForEach(comingUp, id: \.self) { line in
-              HomeRow(icon: "calendar", kicker: [line.when, line.detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "), title: line.text) {
+              HomeRow(icon: "calendar", kicker: [line.when, line.detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "), title: line.text,
+                      hide: line.id.map { id in { store.hideEvent(id) } }) {
                 if let id = line.id { go(.event(id)) }
               }
             }
@@ -2068,6 +2069,8 @@ struct HomeRow: View {
   var done: (() -> Void)?
   var doneHelp = "Mark done"
   var evidence: String? = nil
+  // Hide, shown on hover in place of the chevron: for a line Vahti got wrong or that isn't worth showing.
+  var hide: (() -> Void)? = nil
   let open: () -> Void
   @State private var hover = false
 
@@ -2093,7 +2096,12 @@ struct HomeRow: View {
         if let evidence { Text(evidence).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
       }
       Spacer(minLength: 4)
-      Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+      if let hide, hover {
+        Button(action: hide) { Image(systemName: "eye.slash").font(.caption) }
+          .buttonStyle(.borderless).foregroundStyle(.secondary).help("Hide this").focusable(false)
+      } else {
+        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+      }
     }
     .padding(.horizontal, 8).padding(.vertical, 8)
     .background(RoundedRectangle(cornerRadius: 10).fill(hover ? Glass.hover : .clear))
@@ -2169,14 +2177,19 @@ struct EventPage: View {
         Button(action: back) { Label("Back", systemImage: "chevron.left") }.buttonStyle(.borderless).focusable(false)
         Spacer()
         if let info {
-          Button(reminder ? "Open in Reminders" : "Open in Calendar") {
-            if reminder, let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.reminders") {
-              NSWorkspace.shared.openApplication(at: app, configuration: .init())
-            } else if let url = URL(string: "calshow:\(Double(info.ts) - Date.timeIntervalBetween1970AndReferenceDate)") {
-              LinkPolicy.open(url)
+          Button("Hide") { store.hideEvent(info.id); back() }
+            .buttonStyle(.borderless).focusable(false)
+            .help(info.id.hasPrefix("plan:") ? "Vahti misread this from a chat: stop showing it" : "Stop showing this in Vahti. It stays in Calendar.")
+          if !info.id.hasPrefix("plan:") {
+            Button(reminder ? "Open in Reminders" : "Open in Calendar") {
+              if reminder, let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.reminders") {
+                NSWorkspace.shared.openApplication(at: app, configuration: .init())
+              } else if let url = URL(string: "calshow:\(Double(info.ts) - Date.timeIntervalBetween1970AndReferenceDate)") {
+                LinkPolicy.open(url)
+              }
             }
+            .buttonStyle(.borderless).focusable(false)
           }
-          .buttonStyle(.borderless).focusable(false)
         }
       }
       .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)

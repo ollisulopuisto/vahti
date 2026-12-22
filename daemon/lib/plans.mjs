@@ -23,7 +23,7 @@ const SETTLE = 3 * 60
 const plain = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd')
 // Names a day ("petak", "tomorrow", "9.10.") or a time ("17:00", "u 9h"): only those can set a plan.
 const DAY = new RegExp(`(?<![a-z])(${[...WEEKDAYS.flatMap(([, s]) => s), ...RELATIVE.flatMap(([, w]) => w)].filter((s) => s.length >= 3).map(plain).join('|')})`)
-const TIME = /\b([01]?\d|2[0-3])[:.][0-5]\d\b|\b\d{1,2}\s?h\b|\b\d{1,2}\.\s?\d{1,2}\.|\b\d{1,2}\s?(am|pm)\b/i
+const TIME = /\b([01]?\d|2[0-3])[:.][0-5]\d\b|\b\d{1,2}\s?h\b|\b\d{1,2}\.\s?\d{1,2}\.|\b\d{1,2}\s*[ap]\.?m\b/i
 export const mayBePlan = (text) => TIME.test(text) || DAY.test(plain(text))
 
 const N = config.me
@@ -53,6 +53,32 @@ function prompt(db, item) {
   return `Chat: ${item.thread}\n${before.length ? `Earlier messages:\n${before.map(line).join('\n')}\n\n` : ''}Message to read:\n${line(item)}`
 }
 
+// A bare time only dates a plan to the day it was sent when the message has that time in it: "12.12." is a date, and
+// read as 12:00 it made a Saturday in December a meeting that same afternoon. A dotted time that ends a sentence counts
+// when it can't be a date ("17.30.") or a word says it's a time ("klo 8.05.").
+const AT = /(?<!\p{L})(?:klo|kl|at|u|um|om|alle|às|à|a las)\.?\s*$/iu
+function saysTime(text, hhmm) {
+  const [h, m] = hhmm.split(':').map(Number)
+  const t = String(text)
+  // With am or pm there is one hour it can be; "at 3:30" or "3h" may be either half of the day.
+  const says = (x, half) => {
+    if (!half) return x === h || (x > 0 && x < 12 && x + 12 === h)
+    const pm = /p/i.test(half)
+    return x > 12 ? pm && x === h : (x % 12) + (pm ? 12 : 0) === h
+  }
+  const half = String.raw`(?:\s*([ap])\.?m\b)?`
+  const clocks = [
+    ...[...t.matchAll(new RegExp(String.raw`(?<![\d.:])([01]?\d|2[0-3]):([0-5]\d)(?!\d)${half}`, 'gi'))],
+    ...[...t.matchAll(new RegExp(String.raw`(?<![\d.:])([01]?\d|2[0-3])\.([0-5]\d)(?!\d|\.\s?\d)${half}`, 'gi'))]
+      .filter((x) => t[x.index + x[0].length] !== '.' || x[3] || +x[2] > 12 || +x[2] === 0 || AT.test(t.slice(0, x.index))),
+  ]
+  // Not the end of a name or a code ("Room17 pm"), but "klo17.30" is a time.
+  const free = (x) => { const before = t.slice(0, x.index); return !/[\p{L}\p{N}_#]$/u.test(before) || AT.test(before) }
+  if (clocks.filter(free).some((x) => +x[2] === m && says(+x[1], x[3]))) return true
+  if (m) return false
+  return [...t.matchAll(/(?<![\d.:])(\d{1,2})(?:\s?h|\s*([ap])\.?m)\b/gi)].filter(free).some((x) => says(+x[1], x[2]))
+}
+
 const clock = (s) => (/^([01]?\d|2[0-3]):[0-5]\d$/.test(String(s || '').trim()) ? String(s).trim().padStart(5, '0') : '')
 
 // The model's JSON as a plan row; the day from the message's words, or a bare time means the day it was sent.
@@ -60,7 +86,7 @@ export function parse(raw, item) {
   const out = parseModelJSON(String(raw).match(/\{[\s\S]*\}/)?.[0] ?? 'null', 'PLANS_JSON_INVALID')
   if (!out || typeof out !== 'object') throw failure('PLANS_JSON_INVALID')
   const starts = clock(out.start)
-  const day = resolveDue(String(out.when || ''), '', item.ts, item.text) || (starts && TIME.test(item.text) ? isoDay(item.ts) : '')
+  const day = resolveDue(String(out.when || ''), '', item.ts, item.text) || (starts && saysTime(item.text, starts) ? isoDay(item.ts) : '')
   const what = String(out.what || '').replace(/[."]/g, '').trim().slice(0, 60)
   const yes = out.plan === true && !!day && !!what
   return { item_id: item.id, is_plan: yes ? 1 : 0, what: yes ? what : '', day: yes ? day : '', starts: yes ? starts : '', ends: yes ? clock(out.end) : '',
@@ -108,7 +134,55 @@ const weekday = (iso) => new Date(`${iso}T12:00:00Z`).getUTCDay()
 const weekOf = (iso) => plusDays(iso, -((weekday(iso) + 6) % 7))
 const NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
-// Plan rows (with their message's thread and ts) as plans: same chat, same weekday, a word of what in common.
+// Rows that share a chat, a weekday and a word, as the plans they really are: one per name, so Hide, the time and the
+// title never cross from one plan to another ("Fencing training", "Fencing dinner"). A plan is weekly when a message
+// says so, or when the same thing is named in different weeks. A shorter name for the same thing ("Training") joins the
+// one plan it fits, on a day they share or as a series, unless their times differ: two lines for one plan that moved is
+// better than one line, and one Hide, for two appointments.
+const latestStart = (rows) => rows.filter((r) => r.starts).at(-1)?.starts || ''
+const startOn = (p, day) => latestStart(p.rows.filter((r) => r.day === day)) || latestStart(p.rows)
+const agree = (a, b) => !a || !b || a === b
+function samePlan(p, q) {
+  const shared = [...new Set(p.rows.map((r) => r.day))].filter((day) => q.rows.some((r) => r.day === day))
+  // Each shared day by its own time: what another week said is no evidence for this one.
+  if (!shared.every((day) => agree(startOn(p, day), startOn(q, day)))) return false
+  return p.weekly && q.weekly ? agree(latestStart(p.rows), latestStart(q.rows)) : shared.length > 0
+}
+function split(rows) {
+  const byName = new Map()
+  for (const r of rows.filter((x) => !x.cancelled)) {
+    const name = [...new Set(words(r.what))].sort()
+    const key = name.join(' ')
+    if (!byName.has(key)) byName.set(key, { name, rows: [] })
+    byName.get(key).rows.push(r)
+  }
+  const fits = (short, long) => short.every((w) => long.includes(w))
+  const has = (p, day) => p.rows.some((r) => r.day === day)
+  const only = (list) => (list.length === 1 ? list[0] : null)
+  const plans = []
+  for (const p of [...byName.values()].sort((a, b) => b.name.length - a.name.length)) {
+    p.weekly = p.rows.some((r) => r.weekly) || new Set(p.rows.map((r) => weekOf(r.day))).size > 1
+    const same = only(plans.filter((q) => fits(p.name, q.name) && samePlan(p, q)))
+    if (same) {
+      same.rows = [...same.rows, ...p.rows].sort((a, b) => a.ts - b.ts)
+      same.weekly ||= p.weekly
+    } else plans.push(p)
+  }
+  // "Training is off on Friday" calls off the one plan it names, in full or in short. A longer name ("Fencing dinner"
+  // for "Fencing") only counts on a day that plan was named for; anything else could be about something Vahti never read.
+  const off = rows.filter((r) => r.cancelled).map((r) => {
+    const name = words(r.what)
+    const could = plans.filter((p) => p.weekly || has(p, r.day))
+    return [r, only(could.filter((p) => fits(name, p.name) && fits(p.name, name)))
+      || only(could.filter((p) => fits(name, p.name) || (has(p, r.day) && fits(p.name, name))))]
+  })
+  for (const [r, p] of off) if (p) p.rows.push(r); else plans.push({ rows: [r], weekly: false })
+  for (const p of plans) p.rows.sort((a, b) => a.ts - b.ts)
+  return plans.sort((a, b) => a.rows[0].ts - b.rows[0].ts).map((p) => ({ rows: p.rows, weekly: p.weekly }))
+}
+
+// Plan rows (with their message's thread and ts) as plans: same chat, same weekday, a word of what in common, then
+// split by name.
 export function group(rows) {
   const plans = []
   // Bucket by source+thread+weekday so the per-row merge lookup only scans plans that
@@ -125,14 +199,14 @@ export function group(rows) {
     if (p) { p.rows.push(r); for (const w of ws) if (!p.words.includes(w)) p.words.push(w) }
     else { const g = { source: r.source, thread: r.thread, weekday: weekday(r.day), words: ws, rows: [r] }; bucket.push(g); plans.push(g) }
   }
-  return plans.map((p) => {
+  return plans.flatMap((g) => split(g.rows).map((x) => ({ ...g, ...x }))).map((p) => {
     const on = p.rows.filter((r) => !r.cancelled)
     const timed = on.filter((r) => r.starts).at(-1)
     const latest = on.at(-1) || p.rows.at(-1)
     return {
       id: `plan:${p.rows[0].item_id}`, source: p.source, thread: p.thread, weekday: p.weekday,
       what: latest.what, starts: timed?.starts || '', ends: timed?.ends || '',
-      weekly: on.some((r) => r.weekly) || new Set(on.map((r) => weekOf(r.day))).size > 1,
+      weekly: p.weekly,
       first: on.length ? on.map((r) => r.day).sort()[0] : p.rows[0].day, days: [...new Set(on.map((r) => r.day))],
       off: new Set(p.rows.filter((r) => r.cancelled).map((r) => r.day)),
       said: Math.max(...p.rows.map((r) => r.ts)), items: p.rows.map((r) => r.item_id),
