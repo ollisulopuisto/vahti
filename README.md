@@ -28,9 +28,9 @@ its Node runtime and daemon; you do not need Homebrew Node just to run it.
    install the managed local model or choose a model endpoint.
 
 Depending on the sources, Vahti needs Full Disk Access, Accessibility, Calendar
-or Reminders permission. Only grant access you intend to use. Automatic Sparkle
-checks are disabled in this fork until its own update-signing setup is ready;
-install a newer build deliberately rather than relying on an update prompt.
+or Reminders permission. Only grant access you intend to use. Vahti
+offers updates only in builds that carry this fork's own update key; see
+[Updates](docs/updates.md). Install other builds by hand.
 
 ## What it does
 
@@ -80,6 +80,7 @@ The vault, configuration and local runtime data live under:
 The managed model runs locally. Vahti does not require a Vahti account or hosted
 vault service. That is not a promise of no network traffic:
 
+- A build with updates on asks GitHub every six hours whether a newer one is out.
 - Model/runtime downloads need the network. A custom model endpoint receives
   content sent to it; use a local endpoint if that is your intended boundary.
 - Gmail and Todoist connect to their providers. A card's title, due date and
