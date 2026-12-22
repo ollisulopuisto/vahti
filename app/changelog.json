@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.7.38",
+    "date": "2026-12-22",
+    "title": "Due times at a glance, and updates in the app",
+    "summary": "Cards say when they're due, misread plans can be hidden, and new versions arrive in Vahti itself.",
+    "notes": [
+      "Reminders and other dated cards say when they're due, like \"today 15:00\" or \"overdue since Mon\". Calendar events show when they end.",
+      "Hide puts away a line under Coming up that isn't really coming. A hidden calendar event stays in Calendar.",
+      "Plans from chats are read more carefully: a date like 12.12. is no longer taken for a time, and a plan repeats weekly only when someone says so.",
+      "From this version on, Vahti offers new versions beside the island and installs them when you choose Update.",
+      "If Vahti can't start, opening it says so and lets you try again or see the log."
+    ]
+  },
+  {
     "version": "0.7.37",
     "date": "2026-12-13",
     "title": "Reopened cards stay open",

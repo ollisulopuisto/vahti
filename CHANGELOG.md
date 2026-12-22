@@ -7,6 +7,8 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 
 ## [Unreleased]
 
+## [0.7.38] - 2026-12-22
+
 ### Added
 - Vahti can update itself: published versions are signed with this fork's own key and offered beside the island. This starts with the first build made with the key, which has to be installed by hand.
 - If Vahti can't start, opening it says so, with Try Again and Show Log, instead of doing nothing. Ported from Kier 0.7.10.
