@@ -88,6 +88,10 @@ test('a shorter name on the same day is the same plan unless the times differ, a
   const nurse = (more) => group([row('a', '2028-02-04', 'School meeting with nurse', '09:00', more), row('b', '2028-02-04', 'School meeting', '16:00', more)])
   assert.deepEqual(nurse().map((x) => [x.starts, x.items]), [['09:00', ['a']], ['16:00', ['b']]])
   assert.equal(nurse({ weekly: 1 }).length, 2)
+  // A time from another week is no reason to join this week's.
+  const moved = group([row('a', '2028-02-04', 'School meeting with nurse', '16:00'), row('b', '2028-02-11', 'School meeting with nurse', '09:00'),
+    row('c', '2028-02-11', 'School meeting', '16:00', { ts: at('2028-02-10') + 1 })])
+  assert.deepEqual(moved.map((x) => [x.starts, x.items]), [['09:00', ['a', 'b']], ['16:00', ['c']]])
   // The same name at a new time is still one plan that moved.
   assert.deepEqual(group([row('a', '2028-02-04', 'School meeting', '09:00'), row('b', '2028-02-04', 'School meeting', '16:00')]).map((x) => x.starts), ['16:00'])
   const [training, dinner] = group([row('a', '2028-02-04', 'Fencing training', '17:00', { weekly: 1 }), row('b', '2028-02-11', 'Fencing dinner', '20:00'),

@@ -139,8 +139,15 @@ const NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday',
 // says so, or when the same thing is named in different weeks. A shorter name for the same thing ("Training") joins the
 // one plan it fits, on a day they share or as a series, unless their times differ: two lines for one plan that moved is
 // better than one line, and one Hide, for two appointments.
-const starts = (rows) => rows.map((r) => r.starts).filter(Boolean)
-const agree = (a, b) => !a.length || !b.length || a.some((x) => b.includes(x))
+const latestStart = (rows) => rows.filter((r) => r.starts).at(-1)?.starts || ''
+const startOn = (p, day) => latestStart(p.rows.filter((r) => r.day === day)) || latestStart(p.rows)
+const agree = (a, b) => !a || !b || a === b
+function samePlan(p, q) {
+  const shared = [...new Set(p.rows.map((r) => r.day))].filter((day) => q.rows.some((r) => r.day === day))
+  // Each shared day by its own time: what another week said is no evidence for this one.
+  if (!shared.every((day) => agree(startOn(p, day), startOn(q, day)))) return false
+  return p.weekly && q.weekly ? agree(latestStart(p.rows), latestStart(q.rows)) : shared.length > 0
+}
 function split(rows) {
   const byName = new Map()
   for (const r of rows.filter((x) => !x.cancelled)) {
@@ -155,9 +162,11 @@ function split(rows) {
   const plans = []
   for (const p of [...byName.values()].sort((a, b) => b.name.length - a.name.length)) {
     p.weekly = p.rows.some((r) => r.weekly) || new Set(p.rows.map((r) => weekOf(r.day))).size > 1
-    const same = only(plans.filter((q) => fits(p.name, q.name)
-      && agree(starts(p.rows), starts(q.rows)) && (p.weekly && q.weekly || p.rows.some((r) => has(q, r.day)))))
-    if (same) { same.rows.push(...p.rows); same.weekly ||= p.weekly } else plans.push(p)
+    const same = only(plans.filter((q) => fits(p.name, q.name) && samePlan(p, q)))
+    if (same) {
+      same.rows = [...same.rows, ...p.rows].sort((a, b) => a.ts - b.ts)
+      same.weekly ||= p.weekly
+    } else plans.push(p)
   }
   // "Training is off on Friday" calls off the one plan it names, in full or in short. A longer name ("Fencing dinner"
   // for "Fencing") only counts on a day that plan was named for; anything else could be about something Vahti never read.
