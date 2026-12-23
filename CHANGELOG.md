@@ -7,6 +7,8 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 
 ## [Unreleased]
 
+## [0.7.39] - 2026-12-23
+
 ### Added
 - Send to OpenTodo: one click on a card adds it to the Inbox of your own OpenTodo server, with the date and time Vahti inferred and the card's link, and closes it here. It needs a token that may add tasks (Full access); a read-only one still works for reading. Vahti warns once before the first send, and trying again after a lost connection does not add the task twice.
 
