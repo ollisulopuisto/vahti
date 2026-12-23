@@ -1,0 +1,47 @@
+name: Tests
+
+# The daemon's tests on Linux: an answer in a couple of minutes, without waiting for a Mac. The Swift tests and the
+# package itself need macOS and run in "Build & Package Vahti".
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  daemon:
+    name: Daemon tests (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install what macOS has built in
+        run: sudo apt-get update -q && sudo apt-get install -y -q zsh libxml2-utils
+      - name: Install MLX, at the versions Vahti ships
+        run: |
+          version() { sed -n "s/^$1==\([^ ]*\).*/\1/p" daemon/sidecar/llm-requirements.txt; }
+          python3 -m venv "$RUNNER_TEMP/mlx"
+          "$RUNNER_TEMP/mlx/bin/pip" install -q "mlx[cpu]==$(version mlx)" "mlx-lm==$(version mlx-lm)"
+      - run: npm --prefix daemon ci
+      - name: Daemon tests
+        # Another timezone than the other job's, and no VAHTI_LANGUAGES: a test that only passes with the machine's
+        # own settings fails here.
+        env:
+          TZ: America/Los_Angeles
+        run: VAHTI_MLX_PYTHON="$RUNNER_TEMP/mlx/bin/python" npm --prefix daemon test
+      - name: Release script tests
+        run: |
+          python3 -m unittest discover -s scripts/tests -v
+          python3 scripts/ci/test_verify_entitlements.py -v

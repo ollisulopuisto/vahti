@@ -1,6 +1,6 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
@@ -40,7 +40,7 @@ test('Discord off rejects native ingest and notifications and hides existing row
     assert.deepEqual(await quick(db, 'ORIGIN_FIXTURE'), [])
   } finally { setSource('discord', true); db.close() }
 })
-test('native capture consumes daemon policy and rejects disabled origins before sending', () => {
+test('native capture consumes daemon policy and rejects disabled origins before sending', { skip: process.platform !== 'darwin' }, () => {
   const policy = { ...capturePolicy(), disabled: ['discord', 'calendar', 'ai'] }
   const path = join(dir, 'policy.json')
   writeFileSync(path, JSON.stringify(policy))
@@ -57,4 +57,24 @@ assert(CapturePolicy(json: [:]) == nil)
 `)
   execFileSync('swiftc', ['../app/CapturePolicy.swift', main, '-o', bin], { stdio: 'pipe', timeout: 60000 })
   execFileSync(bin, [path], { stdio: 'pipe' })
+})
+test('switching one app off leaves the others alone, also when their words mention it', () => {
+  const chat = (app, more = {}) => ({ source: 'screen', thread: 'Nika', text: 'See you there', meta: { app }, ...more })
+  assert.equal(permitsItem(chat('com.hnc.Discord'), ['discord']), false)
+  assert.equal(permitsItem(chat('com.tinyspeck.slackmacgap'), ['discord']), true)
+  assert.equal(permitsItem(chat('com.tinyspeck.slackmacgap', { thread: 'Slack: moving off Discord' }), ['discord']), true)
+  assert.equal(permitsItem({ source: 'whatsapp', thread: 'Discord evening', text: 'x', meta: { group: true } }, ['discord']), true)
+  // A row whose details can't be read could be from the app that is off.
+  assert.equal(permitsItem({ source: 'screen', thread: 'Nika', text: 'x', meta: '{"app": "com.hnc.Disc' }, ['discord']), false)
+})
+test('a changed off-list counts at once, and a damaged one stops capture instead of allowing it', () => {
+  const path = join(dir, 'config.json'), before = readFileSync(path, 'utf8')
+  try {
+    writeFileSync(path, JSON.stringify({ off: ['discord'] })); assert.deepEqual(capturePolicy().disabled, ['discord'])
+    writeFileSync(path, JSON.stringify({ off: ['discord', 'mail'] })); assert.deepEqual(capturePolicy().disabled, ['discord', 'mail'])
+    for (const bad of [{ off: 'discord' }, { off: ['discord', 5] }, { off: [], mcpSources: 'none' }]) {
+      writeFileSync(path, JSON.stringify(bad))
+      assert.throws(() => capturePolicy(), /CAPTURE_POLICY_UNAVAILABLE/, JSON.stringify(bad))
+    }
+  } finally { writeFileSync(path, before) }
 })

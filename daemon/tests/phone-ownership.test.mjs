@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-test('Swift ownership ledger preserves legacy containers, unrelated items and incomplete inventories', () => {
+test('Swift ownership ledger preserves legacy containers, unrelated items and incomplete inventories', { skip: process.platform !== 'darwin' }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'vahti-phone-test-'))
   try {
     const bin = join(dir, 'ownership-test')

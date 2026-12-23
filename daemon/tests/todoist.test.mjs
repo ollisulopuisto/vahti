@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 const dir = mkdtempSync(join(tmpdir(), 'vahti-todoist-'))
 process.env.VAHTI_DATA_DIR = dir
-writeFileSync(join(dir, 'config.json'), JSON.stringify({ me: 'Sam', fullName: 'Sam', languages: ['English'], workRoots: [] }))
+writeFileSync(join(dir, 'config.json'), JSON.stringify({ me: 'Sam', fullName: 'Sam', languages: ['English'], timezone: 'Europe/Helsinki', workRoots: [] }))
 after(() => rmSync(dir, { recursive: true, force: true }))
 const { open } = await import('../lib/db.mjs')
 const { parseFeed, connectTodoist, disconnectTodoist, fetchFeed, todoistConnected, readerFeed, feedPath } = await import('../lib/todoist.mjs')

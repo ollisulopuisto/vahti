@@ -1,12 +1,13 @@
+import './owner.mjs'
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, rmSync, chmodSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, rmSync, chmodSync, linkSync, statSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createServer } from 'node:http'
-import { requestMAC, responseMAC, openBody, verifier, signedHeaders, signedFetch, signResponse } from '../lib/http-auth.mjs'
+import { requestMAC, responseMAC, openBody, verifier, signedHeaders, signedFetch, signResponse, readSecret } from '../lib/http-auth.mjs'
 
 const dir = mkdtempSync(join(tmpdir(), 'vahti-native-auth-'))
 chmodSync(dir, 0o700)
@@ -16,7 +17,7 @@ const secret = 'a'.repeat(64), nonce = 'b'.repeat(32), timestamp = String(epoch)
 writeFileSync(join(dir, 'token'), secret, { mode: 0o600 })
 const run = promisify(execFile)
 
-test('Swift shares JS MAC vectors and rejects fake, missing, changed and replayed response proofs', () => {
+test('Swift shares JS MAC vectors and rejects fake, missing, changed and replayed response proofs', { skip: process.platform !== 'darwin' }, () => {
   const body = Buffer.from('{"close":["fixture"],"completionPolicy":"owner-verified"}')
   const target = '/api/find?q=Nika%20%26%20Tea&n=%C5%A1'
   const vector = { secret, nonce, timestamp, target, body: body.toString(),
@@ -41,7 +42,7 @@ print(try DaemonProof.seal(secret, body: body).base64EncodedString())
   assert.equal(encrypted.includes(body), false)
 })
 
-test('actual Swift transport rejects a fake listener and redirects, then recovers with authenticated NDJSON', async t => {
+test('actual Swift transport rejects a fake listener and redirects, then recovers with authenticated NDJSON', { skip: process.platform !== 'darwin' }, async t => {
   let mode = 'fake', calls = 0
   const verify = verifier(secret)
   const server = createServer(async (req, res) => {
@@ -107,4 +108,40 @@ test('replay protection survives daemon restart', () => {
   const headers = signedHeaders(secret, 'POST', target)
   assert.ok(verifier(secret, Date.now, path)('POST', target, headers, ''))
   assert.equal(verifier(secret, Date.now, path)('POST', target, headers, ''), null)
+})
+
+test('the shared secret is made once, private, and one of the wrong length is refused', () => {
+  const path = join(dir, 'made-token')
+  const made = readSecret(path, true)
+  assert.match(made, /^[a-f0-9]{64}$/)
+  assert.equal(statSync(path).mode & 0o777, 0o600)
+  assert.equal(readSecret(path, true), made)
+  for (const length of [0, 31, 257]) {
+    writeFileSync(path, 'a'.repeat(length))
+    assert.throws(() => readSecret(path), /PRIVATE_SECRET_REQUIRED/, String(length))
+  }
+})
+
+test('a secret file that is a link to another one is refused', () => {
+  const path = join(dir, 'real-token')
+  readSecret(path, true)
+  symlinkSync(path, join(dir, 'soft-token'))
+  assert.throws(() => readSecret(join(dir, 'soft-token')))
+  linkSync(path, join(dir, 'hard-token'))
+  assert.throws(() => readSecret(join(dir, 'hard-token')), /PRIVATE_SECRET_REQUIRED/)
+})
+
+test('a request without a well-formed nonce, or against a damaged replay list, never counts', () => {
+  const at = String(epoch), verify = verifier(secret, () => epoch * 1000)
+  for (const bad of [undefined, '', 'b'.repeat(31), 'B'.repeat(32)]) {
+    const headers = { 'x-vahti-time': at, 'x-vahti-nonce': bad, 'x-vahti-signature': requestMAC(secret, 'GET', '/api/status', at, bad, '') }
+    assert.equal(verify('GET', '/api/status', headers, ''), null, String(bad))
+  }
+  const good = { 'x-vahti-time': at, 'x-vahti-nonce': nonce, 'x-vahti-signature': requestMAC(secret, 'GET', '/api/status', at, nonce, '') }
+  assert.equal(verify('GET', '/api/status', good, ''), nonce)
+  const path = join(dir, 'damaged.json')
+  for (const list of ['{}', '[["short",1]]', `[["${nonce}","1"]]`, `[["${nonce}"]]`]) {
+    writeFileSync(path, list)
+    assert.throws(() => verifier(secret, Date.now, path), /REPLAY_STATE_INVALID/, list)
+  }
 })

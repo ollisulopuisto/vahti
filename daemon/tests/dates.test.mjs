@@ -1,8 +1,9 @@
+import './owner.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { resolveDue } from '../lib/dates.mjs'
 
-// Sat 2026-10-10 13:53 in the configured European timezone
+// Sat 2026-10-10 13:53 in Zagreb, the invented owner's timezone (owner.mjs)
 const sat = Date.UTC(2026, 9, 10, 11, 53) / 1000
 
 test('weekday words resolve forward from the sent date', () => {
@@ -32,4 +33,17 @@ test('words that are not in the message are ignored', () => {
 
 test('an hour is not a Saturday', () => {
   assert.equal(resolveDue('sat', '', sat, 'treba mi jos sat'), '')
+})
+
+test('a clock time means the day it was sent', () => {
+  for (const words of ['9h', '09:05', 'u 15.13', '23:59', '24:00']) assert.equal(resolveDue(words, '', sat, `dolazim ${words}`), '2026-10-10', words)
+})
+
+test('the last day of February follows the year', () => {
+  assert.equal(resolveDue('29.2.2028', '', sat, 'do 29.2.2028'), '2028-02-29')
+  assert.equal(resolveDue('29.2.2027', '', sat, 'do 29.2.2027'), '')
+})
+
+test('a day or month that does not exist is no date', () => {
+  for (const words of ['32.10.', '31.2.', '31.4.2027', '15.0.', '32 lis', '45:10']) assert.equal(resolveDue(words, '', sat, `rok je ${words}`), '', words)
 })

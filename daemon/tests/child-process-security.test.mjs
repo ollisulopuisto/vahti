@@ -1,3 +1,4 @@
+import './owner.mjs'
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync, rmSync, existsSync, readFileSync } from 'node:fs'
@@ -34,4 +35,13 @@ test('app and inference workers use controlled environment and isolated Python f
     // -B (no bytecode) may lead: the signed bundle must not be written into (see sidecar-bytecode.test.mjs).
     assert.match(source, /\[\s*(?:["']-B["'],\s*)?["']-I["'],\s*["']-E["']/)
   }
+})
+test('a child\'s own settings pass, but not where to look for programs or the worker\'s tag', () => {
+  const plain = childEnv(), env = childEnv({ PATH: dir, VAHTI_WORKER_TAG: 'forged', VAHTI_SIDECAR_TOKEN: 'fixture' })
+  assert.equal(env.PATH, plain.PATH)
+  assert.equal(env.VAHTI_WORKER_TAG, plain.VAHTI_WORKER_TAG)
+  assert.equal(env.VAHTI_SIDECAR_TOKEN, 'fixture')
+  process.env.VAHTI_TEST_AMBIENT = 'fixture'
+  try { assert.equal(childEnv().VAHTI_TEST_AMBIENT, undefined) } finally { delete process.env.VAHTI_TEST_AMBIENT }
+  assert.equal(plain.VAHTI_DATA_DIR, process.env.VAHTI_DATA_DIR)
 })

@@ -1,6 +1,6 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 const dir = mkdtempSync(join(tmpdir(), 'vahti-mcp-source-'))
@@ -86,10 +86,11 @@ test('hard timeout kills a hanging server and reparented detached grandchild', a
   const pidFile = join(dir, 'pid'), detachedFile = join(dir, 'detached-pid')
   t.after(() => { for (const path of [pidFile, detachedFile]) { try { process.kill(Number(readFileSync(path, 'utf8')), 'SIGKILL') } catch {} } })
   await assert.rejects(sourceJob({ ...fixture, env: { FIXTURE_PID: pidFile, FIXTURE_HANG: '1', FIXTURE_DETACHED_PID: detachedFile } }, 'call', { timeout: 15000 }), /TIMEOUT/)
-  assert.ok(existsSync(pidFile))
   const pids = [pidFile, detachedFile].map(path => Number(readFileSync(path, 'utf8')))
+  assert.ok(pids.every(pid => pid > 1), 'the server and its grandchild never started')
+  // Cleanup takes a second or two; a busy machine gets longer, and a process left behind still fails.
   let alive = true
-  for (let i = 0; i < 40 && alive; i++) {
+  for (let i = 0; i < 200 && alive; i++) {
     await new Promise(r => setTimeout(r, 100))
     alive = pids.some(pid => { try { process.kill(pid, 0); return true } catch { return false } })
   }

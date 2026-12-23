@@ -45,6 +45,8 @@ function pick(year, month, day, y, m) {
   if (month < 1 || month > 12 || day < 1 || day > 31) return null
   // "15.1." written in December means next January.
   if (!year) year = month < m - 6 ? y + 1 : y
+  // "31.2." is a slip, not the 3rd of March.
+  if (day > new Date(Date.UTC(year, month, 0)).getUTCDate()) return null
   return iso(year, month, day)
 }
 
@@ -67,6 +69,6 @@ export function resolveDue(whenWords, modelDue, sentTs, text = '', { weekdays = 
     }
   }
   // A bare clock time ("u 22:30", "u 9h") means the same day.
-  if (/\b\d{1,2}([:.]\d{2}|h)\b/.test(w)) return addDays(y, m, d, 0)
+  if (/\b(?:[01]?\d|2[0-4])(?:[:.][0-5]\d|h)\b/.test(w)) return addDays(y, m, d, 0)
   return /^\d{4}-\d{2}-\d{2}$/.test(modelDue || '') ? modelDue : ''
 }

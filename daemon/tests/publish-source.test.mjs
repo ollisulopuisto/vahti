@@ -290,6 +290,12 @@ function releaseFixture(t) {
   write(join(f.repo, 'packaging/dmg/welcome-vahti.png'),
     readFileSync(join(scripts, '../packaging/dmg/welcome-vahti.png')))
   for (const name of ['Vahti.dmg', 'Vahti-1.2.3.dmg']) write(join(f.repo, 'dist', name), 'fixture image')
+  // The release script reads versions with PlistBuddy by its full path, so where there is none its copy gets a double.
+  if (!existsSync('/usr/libexec/PlistBuddy')) {
+    const script = join(f.repo, 'scripts/release-app.sh'), buddy = join(f.bin, 'PlistBuddy')
+    writeFileSync(buddy, `#!/usr/bin/env python3\nimport plistlib, sys\nprint(plistlib.load(open(sys.argv[3], 'rb'))[sys.argv[2].removeprefix('Print :')])\n`, { mode: 0o755 })
+    write(script, readFileSync(script, 'utf8').replaceAll('/usr/libexec/PlistBuddy', buddy))
+  }
   // The external macOS tools are replaced by deterministic local doubles. No upload or mount occurs.
   write(join(f.repo, 'scripts/sparkle.sh'), '#!/bin/sh\nprintf "%s\\n" "$FAKE_SPARKLE"\n')
   execFileSync('chmod', ['+x', join(f.repo, 'scripts/sparkle.sh'), join(f.repo, 'scripts/publish-source.sh')])
@@ -360,6 +366,10 @@ test('every release input fails before upload even when public publication is of
       if (kind === 'mismatched image') write(join(f.repo, 'dist/Vahti-1.2.3.dmg'), 'different')
       const result = f.release()
       assert.notEqual(result.status, 0, kind)
+      // Stopped by the check meant for it, not by something missing on this machine.
+      const where = { source: 'app/main.swift', notes: 'artifacts/release-notes.md', changelog: 'app/changelog.json', appcast: 'artifacts/appcast.xml', 'bundle JS': 'daemon/lib/sample.mjs', 'bundle JSON': 'sample.json', 'bundle HTML': 'sample.html', 'bundle plist': 'sample.plist', 'Info.plist': 'bundle/Contents/Info.plist' }[kind]
+      if (where) assert.ok(result.stderr.split('\n').some(row => row.includes(`${where}:`) && row.includes('private identity')), result.stderr)
+      else assert.match(result.stderr, /^release validation FAILED/)
       assert.ok(!existsSync(f.calls), 'an upload tool ran before validation')
       assert.ok(!(result.stderr + result.stdout).includes(f.word), 'release printed private input')
     })
@@ -375,6 +385,7 @@ test('mounted app roots must be real directories with matching filesystem identi
       execFileSync('chmod', ['700', f.env.FIXTURE_APP, join(f.env.FIXTURE_APP, 'Contents')])
       const result = f.release()
       assert.notEqual(result.status, 0)
+      assert.match(result.stderr, /^release validation FAILED/)
       assert.ok(!existsSync(f.calls), 'invalid mounted root reached an upload tool')
     })
   }
