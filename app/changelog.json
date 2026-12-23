@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.7.40",
+    "date": "2026-12-23",
+    "title": "ID numbers and Finnish passwords stay out",
+    "summary": "Vahti hides more of what it should never keep, in your own language too.",
+    "notes": [
+      "ID numbers are hidden before anything is saved: a Finnish personal identity code wherever it stands, and others, like a Social Security number, when the message says what the number is.",
+      "Passwords and login codes in Finnish and Swedish are hidden like the English ones.",
+      "The first start of this version also hides the ones Vahti had already saved. That can't be undone.",
+      "What you copy in a private browser window is no longer kept when the browser is set to another language than English."
+    ]
+  },
+  {
     "version": "0.7.39",
     "date": "2026-12-23",
     "title": "Send cards to OpenTodo",

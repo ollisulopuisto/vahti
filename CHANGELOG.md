@@ -7,6 +7,8 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 
 ## [Unreleased]
 
+## [0.7.40] - 2026-12-23
+
 ### Added
 - National ID and tax numbers are hidden before anything is saved: a Finnish personal identity code wherever it stands, and others (a Social Security number, a personnummer, a Steuer-ID, a codice fiscale and more) when the message says what the number is. Ones already in the vault are hidden once, at the next start. Ported from Kier 0.8.1; the Finnish and Swedish ones are Vahti's own.
 
