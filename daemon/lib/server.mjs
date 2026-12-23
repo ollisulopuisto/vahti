@@ -32,7 +32,8 @@ import { excludedCalendars, isOff, myReminders, off, SOURCES, setCalendarInclude
 import { listCalendars } from '../collectors/calendar.mjs'
 import { NeedsAccess } from '../collectors/util.mjs'
 import { remove as removeItems } from './privacy.mjs'
-import { connectOpentodo, disconnectOpentodo, opentodoConnected } from './opentodo.mjs'
+import { connectOpentodo, disconnectOpentodo, opentodoConnected, opentodoWrite } from './opentodo.mjs'
+import { sendCard as sendCardToOpentodo } from './opentodo-send.mjs'
 import { connectTodoist, disconnectTodoist, todoistConnected } from './todoist.mjs'
 import { sendCard as sendCardToTodoist, sendWarned as todoistSendWarned } from './todoist-send.mjs'
 import { hideEvent, markTask, donePage, brief, briefText, dayRange, icsFor, isoDay, plusDays, tasks, today } from './tasks.mjs'
@@ -219,7 +220,8 @@ export function serve(db, { install, port = config.port } = {}) {
       if (url.pathname === '/api/phone') return json(res, phoneItems(db))
       if (url.pathname === '/api/brief') {
         const b = brief(db)
-        return json(res, { ...b, text: briefText(b) })
+        // Whether cards can go to OpenTodo travels with the cards, so the button follows the connection.
+        return json(res, { ...b, text: briefText(b), ...(opentodoConnected() && { opentodoSend: opentodoWrite() }) })
       }
       if (url.pathname === '/api/done') return json(res, donePage(db, q))
       if (url.pathname === '/api/tasks') return json(res, { tasks: tasks(db, { days: 30 }).map((t) => ({ ...t, day: isoDay(t.ts) })) })
@@ -316,6 +318,31 @@ export function serve(db, { install, port = config.port } = {}) {
           return json(res, { ok: false, error: known[error?.message] || 'The server could not be reached. Check the address and connection and try again.' }, 400)
         }
       }
+      // One click on a card: it goes to the Inbox of the owner's own OpenTodo server and closes here. The first send
+      // after connecting must be acknowledged (the app shows the warning).
+      if (url.pathname === '/api/opentodo/send' && post) {
+        if (requestBody.length > 2000) return json(res, { ok: false, error: 'Request too large.' }, 400)
+        try {
+          const input = JSON.parse(requestBody || '{}')
+          const result = await sendCardToOpentodo(db, String(input.id || '').slice(0, 200), { acknowledge: input.acknowledge === true })
+          if (result.needsWarning) return json(res, { ok: false, needsWarning: true })
+          return json(res, { ok: true })
+        } catch (error) {
+          const known = {
+            OPENTODO_NOT_CONNECTED: 'OpenTodo is not connected. Connect it in Setup first.',
+            OPENTODO_NO_CARD: 'That card is no longer on the list.',
+            OPENTODO_LISTED: 'That card is already on your task list.',
+            OPENTODO_ALREADY_SENT: 'That card was already sent.',
+            OPENTODO_EMPTY_CARD: 'That card has no title to send.',
+            OPENTODO_IN_FLIGHT: 'That card is already being sent.',
+            OPENTODO_TOKEN_REFUSED: 'OpenTodo refused the saved token. Connect again in Setup with a fresh one.',
+            OPENTODO_READ_ONLY: 'The saved OpenTodo token may not add tasks. Connect again in Setup with a Full access token, or an AI app token with changes allowed in OpenTodo.',
+            OPENTODO_ENCRYPTED: 'This OpenTodo account uses end-to-end encryption, so Vahti cannot add tasks to it.',
+            OPENTODO_REFUSED: 'OpenTodo refused that task.',
+          }
+          return json(res, { ok: false, error: known[error?.message] || 'Your OpenTodo server could not be reached. Check the connection and try again.' }, 400)
+        }
+      }
       // The owner's own Todoist iCal feed URL, entered in the app's Setup. The URL is validated, written
       // to a private file and never echoed, logged or returned.
       if (url.pathname === '/api/todoist' && post) {
@@ -347,7 +374,7 @@ export function serve(db, { install, port = config.port } = {}) {
             TODOIST_NO_CARD: 'That card is no longer on the list.',
             TODOIST_OPENTODO_CARD: 'That card came from OpenTodo, so it is already on your task list.',
             TODOIST_OWN_CARD: 'That card came from Todoist, so it is already there.',
-            TODOIST_ALREADY_SENT: 'That card was already sent to Todoist.',
+            TODOIST_ALREADY_SENT: 'That card was already sent.',
             TODOIST_EMPTY_CARD: 'That card has no title to send.',
             TODOIST_NO_TOKEN: 'No Todoist API token is saved on this Mac. Save one in Setup first.',
             TODOIST_IN_FLIGHT: 'That card is already being sent.',

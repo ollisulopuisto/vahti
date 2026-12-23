@@ -69,7 +69,7 @@ const openApp = (r) => {
 }
 
 // Used by the native Confirm action and other explicit owner marks. A caller may give the
-// reason ("Sent to Todoist"); without one the mark is the owner's own, made in the timeline.
+// reason ("Sent to Todoist", "Sent to OpenTodo"); without one the mark is the owner's own, made in the timeline.
 export function markTask(db, id, status, { reason: given } = {}) {
   if (!['done', 'dismissed', 'open', 'snoozed'].includes(status)) throw Error('bad status')
   const reason = given ?? (status === 'snoozed' ? `until ${plusDays(today(), 1)}` : 'marked in the timeline')
@@ -78,6 +78,10 @@ export function markTask(db, id, status, { reason: given } = {}) {
       reason = excluded.reason, completion_origin = excluded.completion_origin, url = null`)
     .run(id, status, now(), reason, ['done', 'dismissed'].includes(status) ? 'owner' : null)
 }
+
+// Tasks from Todoist and OpenTodo already have a list, with their deadlines and reminders. Vahti reads them, so search and
+// Ask know about them, but keeps them off its own lists.
+export const listedElsewhere = (t) => t.source === 'todoist' || t.source === 'opentodo'
 
 // Every task Vahti knows about, with a state the brief can act on: open, overdue, handled, done or dismissed.
 export function tasks(db, { days = 14, sources, auth = authorization(sources ?? null), stateRevision = false } = {}) {
@@ -278,7 +282,7 @@ export function completed(db, { days = 365, sources, auth = authorization(source
   // hand-built array keep the previous 14-day brief assumption.
   const list = (allTasks && (allTasks.windowDays ?? 14) >= days) ? allTasks : tasks(db, { days, sources })
   return dedupe(list
-    .filter(t => ['handled', 'done'].includes(t.state) && (t.done_at || t.ts) > cutoff)
+    .filter(t => !listedElsewhere(t) && ['handled', 'done'].includes(t.state) && (t.done_at || t.ts) > cutoff)
     .sort((a, b) => (b.done_at || b.ts) - (a.done_at || a.ts)))
 }
 
@@ -319,7 +323,7 @@ export function brief(db, { sources, auth = authorization(sources ?? null) } = {
   const t0 = today()
   const week = plusDays(t0, 7)
   const raw = tasks(db, { sources })
-  const all = dedupe(raw.filter((t) => ['open', 'overdue', 'looks_done', 'looks_unneeded'].includes(t.state)))
+  const all = dedupe(raw.filter((t) => !listedElsewhere(t) && ['open', 'overdue', 'looks_done', 'looks_unneeded'].includes(t.state)))
   const ev = events(db, t0, week, { sources })
   // Tasks both models agree on make the brief; the ones the second opinion doubts wait under "Maybe yours".
   const live = all.filter((t) => !t.maybe)
@@ -493,7 +497,7 @@ export function daysText(db, from, to, { evidenceLabels = false } = {}) {
   // Asked about today, what's still waiting from before is on today's plate too.
   if (from === t0) {
     const b = brief(db)
-    const still = [...b.forgotten.map((t) => `${taskText(t)}, was due ${dayLabel(t.due)}`), ...b.open.map(taskText)]
+    const still = [...[...b.forgotten, ...live.filter((t) => listedElsewhere(t) && t.state === 'overdue')].map((t) => `${taskText(t)}, was due ${dayLabel(t.due)}`), ...b.open.map(taskText)]
     if (still.length) out.push('', 'Still open from before:', ...still.map((l) => `- ${l}`))
   }
   return out.join('\n')

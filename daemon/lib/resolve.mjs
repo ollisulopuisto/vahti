@@ -17,7 +17,7 @@ import { burstOf, contextFor, ollamaUp, sameConversation } from './tagger.mjs'
 import { newSince, whereItGoes } from './places.mjs'
 import { P, wordRegex } from './lang.mjs'
 import { slice } from './profile.mjs'
-import { tasks, waiting } from './tasks.mjs'
+import { listedElsewhere, tasks, waiting } from './tasks.mjs'
 
 const N = config.me
 const WINDOW = 3 * 86400
@@ -382,7 +382,7 @@ export async function resolvePending(db, limit = 4, { answered = false, now: ask
   const movedOn = (t) => t.source !== 'ai' && t.ts < now() - 10 * 60
     && later.all(t.source, t.thread, Math.max(t.ts + 60, checked.get(t.id) || 0)).filter(sameConversation(t)).length > 0
   // A card the owner reopened stays checked, against what happened after the reopen.
-  const open = tasks(db, { days: 14, stateRevision: true }).filter((t) => (t.state === 'open' || t.state === 'overdue') && (!t.status || t.status === 'open') && KINDS.has(t.card) && !callIntent(t)
+  const open = tasks(db, { days: 14, stateRevision: true }).filter((t) => !listedElsewhere(t) && (t.state === 'open' || t.state === 'overdue') && (!t.status || t.status === 'open') && KINDS.has(t.card) && !callIntent(t)
     // `now`: you asked for a look (Check now), so every open card gets one, however recently it had the last.
     && (asked || fresh(t) || (!answered && t.ts < now() - 3600 && ((checked.get(t.id) || 0) < now() - RECHECK || newWork(t))) || (!answered && movedOn(t))))
     .sort((a, b) => Number(fresh(b)) - Number(fresh(a))).slice(0, limit)

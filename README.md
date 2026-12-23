@@ -48,11 +48,12 @@ offers updates only in builds that carry this fork's own update key; see
   Calendar, notifications, browser history, downloads, Git work, local AI sessions,
   clipboard/app activity and chat text available through Accessibility. What can
   actually be collected depends on installed apps, their data and permissions.
-- **Optional integrations:** Gmail, Todoist, OpenTodo (your own server, read-only with an API token), local Postilaatikko mail cache,
+- **Optional integrations:** Gmail, Todoist, OpenTodo (your own server, with an API token), local Postilaatikko mail cache,
   Solmu's local reader and explicitly configured MCP read tools. Todoist is
   read through your own calendar feed; with an API token saved in Setup, one
   click also sends a card to your Todoist Inbox. You are warned once before
-  the first send to Todoist's API.
+  the first send to Todoist's API. With an OpenTodo token that may add tasks,
+  one click sends a card to your OpenTodo Inbox the same way.
 - **Calendar/Reminders:** opt-in sync can write plans or dated tasks. Reading your
   existing reminders can also let Vahti mark one complete when it sees evidence.
   These are account changes, not read-only collection.
@@ -85,7 +86,8 @@ vault service. That is not a promise of no network traffic:
   content sent to it; use a local endpoint if that is your intended boundary.
 - Gmail and Todoist connect to their providers. A card's title, due date and
   time, and link go to Todoist's API only when you click Send to Todoist, and
-  you are warned before the first send. Calendar/Reminders changes may
+  you are warned before the first send. Send to OpenTodo does the same with your
+  own server. Calendar/Reminders changes may
   sync through the account configured on the Mac.
 - Online helpers, cloud review and Claude handoffs are optional. A handoff shows
   its brief before sending. Ask with Codex is currently unavailable because the

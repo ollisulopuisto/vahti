@@ -4,7 +4,7 @@ import { canCompleteReminder } from './completion-evidence.mjs'
 import { myReminders, phoneCalendar, phoneReminders } from './settings.mjs'
 import { now } from './db.mjs'
 import { installed as decisionInstalled } from './second.mjs'
-import { clockOf, events, plusDays, tasks, today } from './tasks.mjs'
+import { clockOf, events, listedElsewhere, plusDays, tasks, today } from './tasks.mjs'
 
 const DAYS = 14
 const SOURCE = { whatsapp: 'WhatsApp', imessage: 'iMessage', mail: 'email', discord: 'Discord', notifications: 'a notification', social: 'a reply', ai: 'an AI session' }
@@ -26,7 +26,7 @@ export function phoneItems(db, { decisionAvailable = decisionInstalled() } = {})
   const canWrite = (t) => t.from_me || t.confirmed === 1 || ['open', 'snoozed', 'done'].includes(t.status)
     || t.second != null || !decisionAvailable
   const eligible = (t) => {
-    if (t.source === 'reminders') return false
+    if (t.source === 'reminders' || listedElsewhere(t)) return false
     const open = ['open', 'overdue', 'looks_done', 'looks_unneeded'].includes(t.state) && !t.maybe
     if (t.source === 'vahti') return open || finished(t)
     return t.due && t.due <= until && ((open && t.due >= t0) || (finished(t) && t.due >= plusDays(t0, -1)))

@@ -1,4 +1,4 @@
-// Send to Todoist: the one outbound write Vahti makes for a card. Opt-in end to end - the owner
+// Send to Todoist: an outbound write Vahti makes for a card (the other is opentodo-send.mjs). Opt-in end to end - the owner
 // saves an API token in Setup (it lives in the Keychain, reached only over the daemon's inherited
 // pipe), is warned once before the first send, and every send after that is one click. Tasks land
 // in the Todoist Inbox with no project or label; the due date is the one Vahti already inferred
@@ -85,7 +85,12 @@ const tokenFromVault = async () => (await vaultCall('todoist-token'))?.token
 // of creating a twin task, and the card closes only after Todoist has answered with success. (An
 // answer lost on the wire can still leave a task without its card closing - the card stays open
 // and shows the failure, so the owner decides instead of a silent duplicate.)
-const inFlight = new Set()
+// Shared with Send to OpenTodo: one card goes to one place.
+export const inFlight = new Set()
+export const alreadySent = (db, id) => {
+  const row = db.prepare('select status, reason from task_state where item_id = ?').get(id)
+  return row?.status === 'done' && /^Sent to /.test(row.reason || '')
+}
 
 // Send one card. Refuses cards that came from Todoist (already there) and cards already sent
 // (the card closes on success, so a second click would clone the task). Nothing is scheduled.
@@ -103,8 +108,7 @@ export async function sendCard(db, id, { acknowledge = false, fetcher = fetch, g
     if (card.source === 'opentodo') throw Error('TODOIST_OPENTODO_CARD')
     // The scoped card list masks completion reasons whenever any source is switched off, so the
     // transfer marker is checked against the persisted state itself - an off source can't clone a task.
-    const persisted = db.prepare('select status, reason from task_state where item_id = ?').get(id)
-    if (persisted?.status === 'done' && persisted?.reason === 'Sent to Todoist') throw Error('TODOIST_ALREADY_SENT')
+    if (alreadySent(db, id)) throw Error('TODOIST_ALREADY_SENT')
     const token = await getToken()
     if (!token) throw Error('TODOIST_NO_TOKEN')
     await createTask(token, payloadFor(card), { fetcher })

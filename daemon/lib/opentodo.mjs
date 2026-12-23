@@ -1,6 +1,7 @@
-// OpenTodo tasks, read from the owner's own self-hosted server over its REST API (read-only).
+// OpenTodo tasks, read from the owner's own self-hosted server over its REST API.
+// Send to OpenTodo, the one write, is in opentodo-send.mjs.
 // The server URL and API token live in one private file in Vahti's data directory (itself 0700),
-// written by the app from Setup - never in config.json, logs or chat. Only GET requests are made.
+// written by the app from Setup - never in config.json, logs or chat. Only GET requests are made here.
 import { constants, openSync, fstatSync, readFileSync, closeSync, existsSync, writeFileSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { config, configPath, dataDir } from './config.mjs'
@@ -68,13 +69,26 @@ const checkMe = (me) => {
   return me
 }
 
+// Whether the token may add a task. The server says so itself; one too old to say gives every token full access.
+export const mayWrite = (me) => {
+  const scope = me?.auth?.scope
+  return scope === undefined || ['full', 'admin', 'app'].includes(scope) || (scope === 'agent' && me.auth.writes_allowed !== false)
+}
+export const fetchMe = async ({ server, token }, fetcher = fetch) => checkMe(await get(server, token, '/api/v1/me', fetcher))
+// The last known answer, so the app can offer the button without asking the server.
+export const opentodoWrite = () => opentodoConnected() && config.opentodo?.write === true
+export function noteWrite(write) {
+  if (config.opentodo?.enabled && config.opentodo.write !== write) save({ opentodo: { ...config.opentodo, write } })
+}
+
 export async function connectOpentodo({ server, token, fetcher = fetch }) {
   server = normalizeServer(server)
   token = String(token || '').trim()
   if (!validToken(token)) throw Error('OPENTODO_TOKEN_INVALID')
-  checkMe(await get(server, token, '/api/v1/me', fetcher))
+  const me = await fetchMe({ server, token }, fetcher)
   writeFileSync(serverPath, `${JSON.stringify({ server, token })}\n`, { mode: 0o600 })
-  save({ opentodo: { enabled: true } })
+  // A new connection warns again before its first send: it may be another server.
+  save({ opentodo: { enabled: true, write: mayWrite(me) } })
 }
 export function disconnectOpentodo() {
   rmSync(serverPath, { force: true })
@@ -84,10 +98,10 @@ export function disconnectOpentodo() {
 // The current tasks and project names, plus the projects the owner keeps away from assistants.
 export async function fetchSnapshot(selected, { fetcher = fetch } = {}) {
   const { server, token } = readServer(selected.serverFile)
-  const me = checkMe(await get(server, token, '/api/v1/me', fetcher))
+  const me = await fetchMe({ server, token }, fetcher)
   const tasks = (await get(server, token, '/api/v1/tasks', fetcher))?.tasks
   const projects = (await get(server, token, '/api/v1/projects', fetcher))?.projects
   if (!Array.isArray(tasks)) throw Error('OPENTODO_RESPONSE_INVALID')
   const hidden = (Array.isArray(me.agent_excluded_projects) ? me.agent_excluded_projects : []).map((p) => (typeof p === 'string' ? p : p?.id)).filter(Boolean)
-  return { tasks, projects: Array.isArray(projects) ? projects : [], hidden }
+  return { tasks, projects: Array.isArray(projects) ? projects : [], hidden, write: mayWrite(me) }
 }

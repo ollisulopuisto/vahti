@@ -1,5 +1,5 @@
 import { config } from '../lib/config.mjs'
-import { connection, fetchSnapshot } from '../lib/opentodo.mjs'
+import { connection, fetchSnapshot, noteWrite } from '../lib/opentodo.mjs'
 import { addItems, cursor, now, setCursor } from '../lib/db.mjs'
 import { remove, forgotten, forgetKey } from '../lib/privacy.mjs'
 import { wallToUtc, syncItems } from './todoist.mjs'
@@ -40,6 +40,7 @@ export async function collect(db, { get = fetchSnapshot, at = now(), force = fal
   const snapshot = await get(selected)
   // Revoking the source while a request is in flight prevents storage of its result.
   if (connection() === null) return 0
+  if (typeof snapshot.write === 'boolean') noteWrite(snapshot.write)
   const gone = forgotten(db)
   const hidden = new Set(snapshot.hidden || [])
   const projects = new Map((snapshot.projects || []).filter((p) => p && typeof p.id === 'string').map((p) => [p.id, String(p.name || '')]))
