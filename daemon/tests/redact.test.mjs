@@ -4,14 +4,79 @@ import { redact, redactLines } from '../lib/redact.mjs'
 
 test('IBAN and OIB are masked', () => {
   const { text, found } = redact('IBAN računa: HR' + '0'.repeat(19) + ' OIB: ' + '8'.repeat(11))
-  assert.equal(text, 'IBAN računa: [IBAN] OIB: [OIB]')
-  assert.deepEqual(found.sort(), ['iban', 'oib'])
+  assert.equal(text, 'IBAN računa: [IBAN] OIB: [ID]')
+  assert.deepEqual(found.sort(), ['iban', 'id'])
+})
+
+test('a labelled national or tax number is masked, whichever country it is from', () => {
+  // Built from repeats so no real-looking number sits in the source.
+  const d = (n) => '8'.repeat(n)
+  for (const [said, kept] of [
+    ['my SSN is ' + [d(3), d(2), d(4)].join('-'), 'my SSN is [ID]'],
+    ['ssn: ' + d(9) + ' thanks', 'ssn: [ID] thanks'],
+    ['National Insurance number QQ ' + [d(2), d(2), d(2)].join(' ') + ' C, as asked', 'National Insurance number [ID], as asked'],
+    ['Steuer-ID: ' + [d(2), d(3), d(3), d(3)].join(' '), 'Steuer-ID: [ID]'],
+    ['mi DNI es ' + d(8) + 'Z', 'mi DNI es [ID]'],
+    ['Codice fiscale RSSMRA' + d(2) + 'T' + d(2) + 'A' + d(3) + 'S', 'Codice fiscale [ID]'],
+    ['CPF ' + [d(3), d(3), d(3)].join('.') + '-' + d(2), 'CPF [ID]'],
+    ['BSN ' + d(9) + ' en verder niets', 'BSN [ID] en verder niets'],
+    ['numéro de sécurité sociale : ' + [d(1), d(2), d(2), d(2), d(3), d(3), d(2)].join(' '), 'numéro de sécurité sociale : [ID]'],
+    ['JMBG ' + d(13), 'JMBG [ID]'],
+  ]) assert.equal(redact(said).text, kept, said)
+})
+
+test('hiding an ID number leaves the words and numbers after it alone', () => {
+  const d = (n) => '8'.repeat(n)
+  for (const [said, kept] of [
+    ['OIB ' + d(11) + ' I will send it', 'OIB [ID] I will send it'], ['OIB ' + d(11) + ' i adresa', 'OIB [ID] i adresa'],
+    ['my SSN is ' + [d(3), d(2), d(4)].join('-') + ' a friend asked', 'my SSN is [ID] a friend asked'],
+    ['SSN ' + [d(3), d(2), d(4)].join('-') + ' 2 copies', 'SSN [ID] 2 copies'], ['PESEL ' + d(11) + ' 24.12.2026', 'PESEL [ID] 24.12.2026'],
+    ['NINO QQ' + d(6) + ' a week ago', 'NINO [ID] a week ago'], ['NINO QQ ' + [d(2), d(2), d(2)].join(' ') + ' C', 'NINO [ID]'],
+    ['SSN 2 of 12345 forms', 'SSN 2 of 12345 forms'],
+  ]) assert.equal(redact(said).text, kept, said)
+})
+
+test('a label without a number, or an everyday word that looks like one, stays', () => {
+  for (const s of ['The SSN is required on page 2', 'Ich habe nie 12345 Schritte geschafft', 'Steuernummer 2026 fehlt noch', 'social security office, 12345 Main Street',
+    'BSN meeting moved to room 12']) assert.deepEqual(redact(s), { text: s, found: [] }, s)
+})
+
+test('a Finnish personal identity code is masked with or without its label', () => {
+  // The Digital and Population Data Services Agency's own sample code, put together here.
+  const sample = (sign) => '131052' + sign + '308T'
+  for (const [said, kept] of [
+    ['hetu on ' + sample('-') + ', kiitos', 'hetu on [ID], kiitos'],
+    ['Tässä ' + sample('-') + '.', 'Tässä [ID].'],
+    [sample('A').toLowerCase(), '[ID]'], [sample('+'), '[ID]'], [sample('Y'), '[ID]'],
+    // A mistyped one fails its check character, and the label still gives it away.
+    ['Henkilötunnukseni on 131052-308X', 'Henkilötunnukseni on [ID]'],
+    ['min personbeteckning är 131052-308X', 'min personbeteckning är [ID]'],
+  ]) assert.equal(redact(said).text, kept, said)
+  for (const s of ['tilaus 131052-308X', 'viite 331352-308T', 'osa X131052-308T9', 'hetulla on asiaa 12345', 'henkilötunnus puuttuu lomakkeesta', 'Puh. 040-1234567'])
+    assert.deepEqual(redact(s), { text: s, found: [] }, s)
+})
+
+test('a label followed by a long run of blanks is read quickly', () => {
+  const started = performance.now()
+  for (const label of ['hetu', 'salasana', 'salasana on', 'koodi', 'vahvistuskoodi']) redact(label + ' '.repeat(40000) + 'x')
+  assert.ok(performance.now() - started < 1000)
 })
 
 test('login codes are masked', () => {
   assert.equal(redact('Your verification code is 482913').text, 'Your verification code is [CODE]')
   assert.equal(redact('Vaš jednokratni kod: 5521').text, 'Vaš jednokratni kod: [CODE]')
   assert.equal(redact('Kod za prijavu je 123456').text, 'Kod za prijavu je [CODE]')
+})
+
+test('Finnish and Swedish passwords and codes are masked', () => {
+  for (const [said, kept] of [
+    ['salasana: Tajna123!', 'salasana: [PASSWORD]'], ['Wifin salasana on kesa2026, tervetuloa', 'Wifin salasana on [PASSWORD] tervetuloa'],
+    ['Lösenord: hemligt', 'Lösenord: [PASSWORD]'], ['lösenordet är hemligt1', 'lösenordet är [PASSWORD]'],
+    ['Vahvistuskoodi on 482913', 'Vahvistuskoodi on [CODE]'], ['Kertakäyttökoodisi kirjautumiseen: 5521', 'Kertakäyttökoodisi kirjautumiseen: [CODE]'],
+    ['Koodisi on 482913.', 'Koodisi on [CODE].'], ['tunnusluku: 4829', 'tunnusluku: [CODE]'], ['Din engångskod är 482913', 'Din engångskod är [CODE]'],
+  ]) assert.equal(redact(said).text, kept, said)
+  for (const s of ['Salasana on vanhentunut', 'salasana pitää vaihtaa ennen 24.12.2026', 'Koodi on valmis, katso PR 1234', 'yhtiön tunnusluku 2026', 'turvakoodi maksaa 1200 €', 'koodikatselmointi 2026'])
+    assert.deepEqual(redact(s), { text: s, found: [] }, s)
 })
 
 test('"kod" meaning "at" and money amounts stay', () => {
