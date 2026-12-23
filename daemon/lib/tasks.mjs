@@ -355,7 +355,7 @@ export function brief(db, { sources, auth = authorization(sources ?? null) } = {
     // Pass raw tasks to completed() so OVERDUE_DAYS (3 days) reuses the already-evaluated 14-day list.
     done: completed(db, { days: OVERDUE_DAYS, sources, allTasks: raw }).slice(0, SECTION_MAX),
   }
-  b.owed = owed(db, live)
+  b.owed = owed(db, yours)
   b.ahead = ahead(db, b)
   b.day = dayList(b)
   // The 08:00 and 20:00 brief, for the island to show as its own nudge, for two hours after it was due.

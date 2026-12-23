@@ -46,9 +46,20 @@ test('with only settled cards left, nothing is waiting, and they still show with
   assert.match(briefEvidence(b), /Probably done, not confirmed:\n.*Handle paid/s)
 })
 
+test('someone writing again brings back only what is still yours', () => {
+  const db = fixture([['send-open', t0], ['send-done', t0, 'looks_done'], ['send-unneeded', t0, 'looks_unneeded']])
+  db.prepare('update items set from_me = 1').run()
+  for (const id of ['send-open', 'send-done', 'send-unneeded']) {
+    db.prepare("insert into items (id, source, thread, sender, from_me, ts, text) values (?, 'imessage', ?, 'Nika', 0, ?, 'Any news?')").run(`${id}-again`, `chat ${id}`, at - 60)
+  }
+  assert.deepEqual(brief(db).owed.map((o) => o.card.id), ['send-open'])
+})
+
 test('the panel and the window list them apart from what waits on you', () => {
   const orb = readFileSync('../app/Orb.swift', 'utf8'), views = readFileSync('../app/Views.swift', 'utf8')
   assert.match(orb, /ForEach\(probablyDone\) \{ c in\s+HomeRow\(.*store\.mark\(c, c\.confirmStatus\).*evidence: c\.reason\)/)
   assert.match(views, /Panel\(title: "Probably done"/)
+  // A reminder already out ends too, once Vahti thinks its card is settled.
+  assert.match(orb, /over = card\.needsConfirmation \|\| \["done"/)
   assert.doesNotMatch(orb + views, /Button\("Confirm"\)|doneHelp == "Confirm"/)
 })

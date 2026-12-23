@@ -1276,14 +1276,14 @@ final class Companion: NSObject {
       // ends when it leaves the list (done, snoozed, handled off-device). An owed reply's task can
       // sit off the panel and daemon's owed list covers only the last 20 minutes, and the brief's
       // done preview is bounded, so an owed wait is reconciled against the card itself: it survives
-      // while the task is open and ends when the task is done, snoozed, dismissed, handled - or gone.
+      // while the task is open and ends when the task is done, snoozed, dismissed, handled, probably done - or gone.
       if let w = waiting {
         if w.owed {
           // The daemon decides: a terminal state or a confirmed 404 ends the wait; a failed
           // lookup decides nothing, so a daemon hiccup never steals an unseen reply's glow.
           let over: Bool
           switch await store.lookupCard(w.card.id) {
-          case .card(let card): over = ["done", "handled", "snoozed", "dismissed"].contains(card.state ?? "open")
+          case .card(let card): over = card.needsConfirmation || ["done", "handled", "snoozed", "dismissed"].contains(card.state ?? "open")
           case .missing: over = true
           case .failed: over = false
           }
