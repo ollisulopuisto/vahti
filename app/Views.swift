@@ -377,6 +377,13 @@ struct BriefView: View {
               if let n = b.more.open, n > 0 { more(n) }
             }
           }
+          // Not counted as waiting on you: Vahti thinks these are settled and says why, you say yes or no.
+          if let settled = b.probablyDone, !settled.isEmpty {
+            Panel(title: "Probably done", count: settled.count + (b.more.probablyDone ?? 0)) {
+              ForEach(settled) { CardRow(card: $0) }
+              if let n = b.more.probablyDone, n > 0 { more(n) }
+            }
+          }
           if !b.soon.events.isEmpty || !b.soon.tasks.isEmpty {
             Panel(title: "Coming up") {
               ForEach(b.soon.events, id: \.key) { EventRow(event: $0, withDay: true) }
@@ -734,7 +741,7 @@ struct CardRow: View {
   @ViewBuilder private func actions(_ kind: Kind) -> some View {
     HStack(spacing: 14) {
       if card.needsConfirmation {
-        Button("Confirm") { store.mark(card, card.confirmStatus) }.buttonStyle(PillButton(prominent: true))
+        Button(card.confirmAnswer) { store.mark(card, card.confirmStatus) }.buttonStyle(PillButton(prominent: true))
         Button(card.looksUnneeded ? "Keep" : "Not done") { store.mark(card, "open") }.buttonStyle(TextButton())
       } else if card.state == "handled" {
         Button("Not done") { store.mark(card, "open") }.buttonStyle(PillButton(prominent: true))

@@ -69,7 +69,8 @@ test('a kept heads-up shows on the days ahead while its task is open', () => {
 test('a task that looks done already is not announced, and is not asked about', () => {
   db.prepare("insert into task_state (item_id, status, changed_at, reason) values (?, 'looks_done', ?, 'Looks done: confirm this obligation was fully completed')").run(roof, t)
   const b = brief(db)
-  assert.equal(b.soon.tasks.some((x) => x.id === roof), true)
+  assert.equal(b.probablyDone.some((x) => x.id === roof), true)
+  assert.equal(b.soon.tasks.some((x) => x.id === roof), false)
   assert.deepEqual(b.ahead.map((x) => x.label), ['Gutter quote'])
   db.prepare('delete from heads_up where key = ?').run(`${roof}@${due}`)
   assert.deepEqual(candidates(db), [])

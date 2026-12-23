@@ -45,7 +45,7 @@ for (const source of ['vahti', 'reminders', 'whatsapp']) for (const verdict of [
     const card = tasks(db).find(r => r.id === reminder.id)
     assert.equal(card.state, verdict.done ? 'looks_done' : 'looks_unneeded')
     assert.equal(card.completion_origin, null)
-    assert.ok(brief(db).today.tasks.some(r => r.id === reminder.id))
+    assert.ok(brief(db).probablyDone.some(r => r.id === reminder.id), 'still listed, for the owner to answer')
     if (source !== 'reminders') assert.notEqual(phoneItems(db).items.find(r => r.id === reminder.id)?.done, true)
     markTask(db, reminder.id, verdict.done ? 'done' : 'dismissed')
     assert.equal(tasks(db).find(r => r.id === reminder.id).state, verdict.done ? 'done' : 'dismissed')

@@ -40,6 +40,7 @@ export function briefEvidence(b) {
     ['Today', [...b.today.events.map(e => ({ ...e, source: 'calendar' })), ...b.today.tasks]],
     ['Maybe forgotten', b.forgotten], ['Still open', b.open],
     ['Coming up', [...b.soon.events.map(e => ({ ...e, source: 'calendar' })), ...b.soon.tasks]],
+    ['Probably done, not confirmed', b.probablyDone || []],
     ['Maybe yours', b.maybe || []],
   ]
   return sections.map(([label, rows]) => `${label}:\n${rows.map(r => evidenceLine(r, `${r.due || r.day || ''} ${r.summary || r.text || ''}`)).join('\n')}`).join('\n')

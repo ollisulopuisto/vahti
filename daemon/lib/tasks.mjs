@@ -334,16 +334,21 @@ export function brief(db, { sources, auth = authorization(sources ?? null) } = {
   // stays in the brief for a day; requests from other people stay until answered or 3 days pass.
   const recent = (t) => t.source === 'vahti' || t.card === 'callback' || t.resurface || t.due || t.ts > now() - (t.from_me ? OWN_UNDATED_HOURS * 3600 : OVERDUE_DAYS * 86400) || back.has(t.id)
   const maybe = top(all.filter((t) => t.maybe && recent(t)))
-  const forgotten = top(live.filter((t) => t.state === 'overdue' || (['looks_done', 'looks_unneeded'].includes(t.state) && t.due && t.due < t0)))
-  const open = top(live.filter((t) => !t.due && !t.resurface && recent(t)), (t) => back.get(t.id) || t.ts)
+  // What Vahti thinks is done or no longer needed waits under "Probably done" for your yes or no, apart from what is
+  // still yours to do, so no count, nudge or headline takes it for something waiting on you.
+  const yours = live.filter(announced)
+  const probably = top(live.filter((t) => !announced(t) && recent(t) && !(t.due > week) && !(t.resurface > t0)))
+  const forgotten = top(yours.filter((t) => t.state === 'overdue'))
+  const open = top(yours.filter((t) => !t.due && !t.resurface && recent(t)), (t) => back.get(t.id) || t.ts)
   const b = {
     date: t0,
-    today: { events: ev.filter((e) => e.day === t0), tasks: live.filter((t) => t.due === t0 || (t.resurface && t.resurface <= t0)) },
+    today: { events: ev.filter((e) => e.day === t0), tasks: yours.filter((t) => t.due === t0 || (t.resurface && t.resurface <= t0)) },
     forgotten: forgotten.list,
     open: open.list,
+    probablyDone: probably.list,
     maybe: maybe.list,
-    more: { forgotten: forgotten.more, open: open.more, maybe: maybe.more },
-    soon: { events: ev.filter((e) => e.day > t0), tasks: live.filter((t) => !t.resurface && t.due > t0 && t.due <= week) },
+    more: { forgotten: forgotten.more, open: open.more, probablyDone: probably.more, maybe: maybe.more },
+    soon: { events: ev.filter((e) => e.day > t0), tasks: yours.filter((t) => !t.resurface && t.due > t0 && t.due <= week) },
     waiting: waiting(db, { sources }).slice(0, 8),
     // Done lately, the last one done first: what Vahti saw done (a reply, a call, a commit), shown so a wrong guess can
     // be undone, and what you ticked off yourself, so the one you just marked is at the top.
@@ -369,8 +374,8 @@ export function briefMoment(b, at = now()) {
   return { at, line: n ? `${part} brief: ${n} ${n === 1 ? 'thing' : 'things'} waiting` : `${part} brief`, text: first ? first.summary : 'Nothing waiting on you.' }
 }
 
-// A dated task Vahti believes is already done, or no longer needed, waits in the panel for a yes or no. It is not
-// announced a day ahead as well: that kept a task you had seen go away on the Today card until its day passed.
+// A task Vahti believes is already done, or no longer needed, waits under "Probably done" for a yes or no. It is not
+// announced as well: that kept a task you had seen go away on the Today card until its day passed.
 export const announced = (t) => !['looks_done', 'looks_unneeded'].includes(t.state)
 
 // A birthday on the calendar (the Birthdays calendar, or "Ana's birthday" on your own) gets no heads-up.
@@ -382,7 +387,7 @@ function ahead(db, b) {
   const when = (x) => `${x.day} ${x.ts ? timeLabel(x.ts) : '99:99'}`
   return [
     ...b.soon.events.filter((e) => !birthday(e)).map((e) => ({ id: e.id, day: e.day, ts: e.allDay ? null : e.ts, end: e.end || null, allDay: !!e.allDay, text: e.text, h: asked.get(`${e.id}@${e.day}`) })),
-    ...b.soon.tasks.filter(announced).map((t) => ({ id: t.id, card: t.id, day: t.due, ts: null, text: t.summary, from: from(t), h: asked.get(`${t.id}@${t.due}`) })),
+    ...b.soon.tasks.map((t) => ({ id: t.id, card: t.id, day: t.due, ts: null, text: t.summary, from: from(t), h: asked.get(`${t.id}@${t.due}`) })),
   ].filter((x) => x.h?.important === 1).map((x) => ({ ...x, label: x.h.label || x.text, context: x.h.context || null }))
     .sort((x, y) => when(x).localeCompare(when(y)))
 }
@@ -530,6 +535,7 @@ export function briefText(b) {
     ...b.soon.events.map((e) => `${day(e.day)}: ${eventLine(e)}`),
     ...b.soon.tasks.map((t) => `${day(t.due)}: ${line(t)}`),
   ])
+  section('Probably done, for you to confirm', [...(b.probablyDone || []).map((t) => t.reason ? `${line(t)}: ${t.reason}` : line(t)), ...more(b.more?.probablyDone)])
   section('Maybe yours', [...(b.maybe || []).map(line), ...more(b.more?.maybe)])
   if (out.length === 1) out.push('', 'Nothing waiting on you.')
   return out.join('\n')
