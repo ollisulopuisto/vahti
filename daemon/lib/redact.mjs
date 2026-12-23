@@ -11,18 +11,22 @@ const luhn = (digits) => {
 }
 
 // A national or tax number is hidden when its label says what it is; on its own it reads like any other number.
-// The value is letters and digits in short groups with at least five digits: groups joined by dashes, dots or
-// spaces, a letter or two in front, a letter at the end (the tests carry one of each shape). From Kier 0.8.1.
-const ID_VALUE = String.raw`(?=(?:[^\d\n]{0,7}\d){5})[A-Z]{0,6} ?\d[A-Z0-9]*(?:[ .\-+/]\d[A-Z0-9]*){0,6}(?: [A-Z](?![A-Za-z]))?`
+// The value is letters and digits with at least five digits: one long run, or groups joined by dashes and dots, or by
+// spaces, but not both, so a number that merely comes next stays. A letter or two may stand in front, and one after a
+// space at the end only in a National Insurance number (the tests carry one of each shape). From Kier 0.8.1.
+const ID_TAIL = String.raw`(?:[.\-+/]\d[A-Z0-9]*){1,6}`
+const ID_VALUE = String.raw`([A-Z]{0,6} ?(?:\d[A-Z0-9]{7,}(?:${ID_TAIL})?|\d[A-Z0-9]*(?:${ID_TAIL}|(?: \d[A-Z0-9]*){1,6})?))`
 // Bounded spaces: a message of nothing but blanks after a label must not keep the daemon busy.
 const ID_SEP = String.raw`(\s{0,5}(?:[:#]|(?<![\p{L}\d])(?:is|ist|je|es|est|on|är)(?![\p{L}\d]))?\s{0,5})`
-const ID_NAMES = ['OIB', 'JMBG', 'SSN', String.raw`social security(?: number| no\.?)?`, 'ITIN', String.raw`national insurance(?: number| no\.?)?`, 'NINO',
+const ID_NAMES = ['OIB', 'JMBG', 'SSN', String.raw`social security(?: number| no\.?)?`, 'ITIN',
   'Steuer-?ID', 'Steueridentifikationsnummer', 'Steuernummer', 'Sozialversicherungsnummer', 'codice fiscale', 'CPF', 'PESEL', 'BSN', 'burgerservicenummer',
   'num[ée]ro de s[ée]curit[ée] sociale', 'n[úu]mero de (?:la )?seguridad social', 'n[úu]mero de contribuinte',
   'henkilötunnu(?:s|kseni|ksesi|ksensa)', 'hetu(?:ni|si|nsa)?', 'sotu(?:ni|si|nsa)?', 'personbeteckning(?:en)?', 'personnummer']
 // Short labels that are also everyday words somewhere ("nie" is German for never), so only in capitals.
 const ID_CAPITALS = ['DNI', 'NIE', 'NIF', 'NIR', 'NISS']
-const idRule = (m, label, sep) => `${label}${sep}[ID]`
+const idRule = (m, label, sep, value) => value.replace(/\D/g, '').length < 5 ? m : `${label}${sep}[ID]`
+// The letter that ends a National Insurance number is a capital; "a" or "i" after one is the next word.
+const ninoRule = (m, label, sep, value, end = '') => value.replace(/\D/g, '').length < 5 ? m : `${label}${sep}[ID]${/[A-D]/.test(end) ? '' : end}`
 
 // A Finnish personal identity code needs no label: a birth date, a century sign, three digits and a check character
 // that has to match, as a card number has to pass Luhn.
@@ -42,6 +46,7 @@ const RULES = [
   ['secret', /\b(?:sk-[A-Za-z0-9_-]{20,}|sk_live_[A-Za-z0-9]{16,}|gh[opurs]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35})\b/g],
   ['iban', /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,3})?\b/g],
   ['id', HETU, hetuRule],
+  ['id', new RegExp(String.raw`\b(national insurance(?: number| no\.?)?|NINO)${ID_SEP}${ID_VALUE}( [A-D](?![\p{L}\d]))?`, 'giu'), ninoRule],
   ['id', new RegExp(String.raw`\b(${ID_NAMES.join('|')})${ID_SEP}${ID_VALUE}`, 'giu'), idRule],
   ['id', new RegExp(String.raw`\b(${ID_CAPITALS.join('|')})${ID_SEP}${ID_VALUE}`, 'gu'), idRule],
   ['password', /\b(password|passwd|lozinka|šifra|sifra|passwort|contraseña|contrasena|mot de passe|wachtwoord|senha|salasana(?:ni|si|nne)?|lösenord(?:et)?|pass|pwd)(\s*[:=]\s*)\S+/gi, (m, label, sep) => `${label}${sep}[PASSWORD]`],

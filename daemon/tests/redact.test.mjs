@@ -25,6 +25,17 @@ test('a labelled national or tax number is masked, whichever country it is from'
   ]) assert.equal(redact(said).text, kept, said)
 })
 
+test('hiding an ID number leaves the words and numbers after it alone', () => {
+  const d = (n) => '8'.repeat(n)
+  for (const [said, kept] of [
+    ['OIB ' + d(11) + ' I will send it', 'OIB [ID] I will send it'], ['OIB ' + d(11) + ' i adresa', 'OIB [ID] i adresa'],
+    ['my SSN is ' + [d(3), d(2), d(4)].join('-') + ' a friend asked', 'my SSN is [ID] a friend asked'],
+    ['SSN ' + [d(3), d(2), d(4)].join('-') + ' 2 copies', 'SSN [ID] 2 copies'], ['PESEL ' + d(11) + ' 24.12.2026', 'PESEL [ID] 24.12.2026'],
+    ['NINO QQ' + d(6) + ' a week ago', 'NINO [ID] a week ago'], ['NINO QQ ' + [d(2), d(2), d(2)].join(' ') + ' C', 'NINO [ID]'],
+    ['SSN 2 of 12345 forms', 'SSN 2 of 12345 forms'],
+  ]) assert.equal(redact(said).text, kept, said)
+})
+
 test('a label without a number, or an everyday word that looks like one, stays', () => {
   for (const s of ['The SSN is required on page 2', 'Ich habe nie 12345 Schritte geschafft', 'Steuernummer 2026 fehlt noch', 'social security office, 12345 Main Street',
     'BSN meeting moved to room 12']) assert.deepEqual(redact(s), { text: s, found: [] }, s)
