@@ -8,7 +8,7 @@
       "ID numbers are hidden before anything is saved: a Finnish personal identity code wherever it stands, and others, like a Social Security number, when the message says what the number is.",
       "Passwords and login codes in Finnish and Swedish are hidden like the English ones.",
       "The first start of this version also hides the ones Vahti had already saved. That can't be undone.",
-      "What you copy in a private browser window is no longer kept when the browser is set to another language than English."
+      "Private browser windows are recognised in Finnish, Swedish and many other languages, not only English, and what you copy there isn't kept. This needs the Accessibility permission."
     ]
   },
   {
