@@ -47,7 +47,7 @@ test('third-party payment claim becomes Looks done with evidence and no write-ba
   assert.equal(card().state, 'looks_done')
   assert.match(card().reason, /Nika: I paid the archive fee/)
   assert.deepEqual(syncReminders(db, [reminder]).close, [])
-  assert.ok(brief(db).today.tasks.some(row => row.id === card().id && row.state === 'looks_done'))
+  assert.ok(brief(db).probablyDone.some(row => row.id === card().id && row.state === 'looks_done'))
   assert.ok(!completed(db).some(row => row.id === card().id))
 })
 
@@ -156,7 +156,7 @@ test('native reminder sync requires the verified completion policy', () => {
   const source = readFileSync('../app/PhoneSync.swift', 'utf8')
   assert.match(source, /answer.completionPolicy == "owner-verified" && answer.close.contains/)
   const ui = readFileSync('../app/Orb.swift', 'utf8')
-  assert.match(ui, /Button\("Confirm"\) \{ decide\(card.confirmStatus\) \}/)
+  assert.match(ui, /Button\(card.confirmAnswer\) \{ decide\(card.confirmStatus\) \}/)
   assert.match(ui, /didIt: \{ decide\("done"\) \}/)
   assert.match(ui, /if card.needsConfirmation/)
 })

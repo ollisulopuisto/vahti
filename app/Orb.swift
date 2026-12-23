@@ -1276,14 +1276,14 @@ final class Companion: NSObject {
       // ends when it leaves the list (done, snoozed, handled off-device). An owed reply's task can
       // sit off the panel and daemon's owed list covers only the last 20 minutes, and the brief's
       // done preview is bounded, so an owed wait is reconciled against the card itself: it survives
-      // while the task is open and ends when the task is done, snoozed, dismissed, handled - or gone.
+      // while the task is open and ends when the task is done, snoozed, dismissed, handled, probably done - or gone.
       if let w = waiting {
         if w.owed {
           // The daemon decides: a terminal state or a confirmed 404 ends the wait; a failed
           // lookup decides nothing, so a daemon hiccup never steals an unseen reply's glow.
           let over: Bool
           switch await store.lookupCard(w.card.id) {
-          case .card(let card): over = ["done", "handled", "snoozed", "dismissed"].contains(card.state ?? "open")
+          case .card(let card): over = card.needsConfirmation || ["done", "handled", "snoozed", "dismissed"].contains(card.state ?? "open")
           case .missing: over = true
           case .failed: over = false
           }
@@ -1306,7 +1306,8 @@ final class Companion: NSObject {
       else if seen != nil, mode != .hidden, chatPanel?.isVisible != true, let o = (b.owed ?? []).first(where: { !owedSeen($0) }) { remindOwed(o) }
       // The morning and evening brief, once each.
       else if seen != nil, mode != .hidden, chatPanel?.isVisible != true, let m = b.moment, defaults.integer(forKey: "vahtiBriefSeen") != m.at { remindBrief(m) }
-      seen = Set(cards.map(\.id))
+      // A card under Probably done is known too: saying Not done puts it back without a ting.
+      seen = Set((cards + (b.probablyDone ?? [])).map(\.id))
       guard islandPanel.isVisible else { return }
       offerNotes()
       offerOwnModel()
@@ -1851,6 +1852,9 @@ struct CompanionView: View {
     return Array(b.panel.prefix(12))
   }
 
+  // What Vahti thinks is already done or not needed, apart from what's still yours to do.
+  private var probablyDone: [Card] { Array((store.brief?.probablyDone ?? []).prefix(6)) }
+
   // The ones the second opinion doubts: listed quietly under the rest, so nothing real goes missing.
   private var maybe: [Card] { Array((store.brief?.maybe ?? []).prefix(6)) }
 
@@ -1870,7 +1874,7 @@ struct CompanionView: View {
       switch screen {
       case .home: home.transition(.move(edge: .leading).combined(with: .opacity))
       case .item(let id):
-        if let c = (waiting + maybe + doneByVahti).first(where: { $0.id == id }) ?? fetched[id] { ItemPage(card: c, agent: $agent, back: { go(.home) }).id(c.id).transition(.move(edge: .trailing)) }
+        if let c = (waiting + probablyDone + maybe + doneByVahti).first(where: { $0.id == id }) ?? fetched[id] { ItemPage(card: c, agent: $agent, back: { go(.home) }).id(c.id).transition(.move(edge: .trailing)) }
         // Fetch cards missing from the current lists by id, including distant dates and search results.
         else { Color.clear.task(id: id) { if let c = await store.card(id) { fetched[id] = c } else { go(.home) } } }
       case .event(let id): EventPage(id: id, agent: $agent, back: { go(.home) }).transition(.move(edge: .trailing))
@@ -1934,9 +1938,17 @@ struct CompanionView: View {
                     done: { store.archive(c.key) }, doneHelp: "Put this chat away") { go(.chat(c.key)) }
           }
           ForEach(waiting) { c in
-            HomeRow(icon: Kind.of(c.card).symbol, brand: c.brand, kicker: c.kicker, title: c.headline, done: { store.mark(c, c.confirmStatus) }, doneHelp: c.needsConfirmation ? "Confirm" : "Mark done", evidence: c.needsConfirmation ? c.reason : nil) { go(.item(c.id)) }
+            HomeRow(icon: Kind.of(c.card).symbol, brand: c.brand, kicker: c.kicker, title: c.headline, done: { store.mark(c, "done") }) { go(.item(c.id)) }
           }
           if waiting.isEmpty { AllClear(done: doneByVahti.filter { $0.state == "handled" }.count, next: comingUp.isEmpty ? nextEvent : nil) }
+          // With why Vahti thinks so: the tick agrees, the card itself has Not done or Keep.
+          if !probablyDone.isEmpty {
+            Text("Probably done").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+              .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(.top, 14).padding(.bottom, 2)
+            ForEach(probablyDone) { c in
+              HomeRow(icon: Kind.of(c.card).symbol, brand: c.brand, kicker: c.kicker, title: c.headline, done: { store.mark(c, c.confirmStatus) }, doneHelp: c.confirmAnswer, evidence: c.reason) { go(.item(c.id)) }
+            }
+          }
           if !comingUp.isEmpty {
             Text("Coming up").font(.caption.weight(.medium)).foregroundStyle(.secondary)
               .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(.top, 14).padding(.bottom, 2)
@@ -1951,7 +1963,7 @@ struct CompanionView: View {
             Text("Maybe yours").font(.caption.weight(.medium)).foregroundStyle(.secondary)
               .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(.top, 14).padding(.bottom, 2)
             ForEach(maybe) { c in
-              HomeRow(icon: Kind.of(c.card).symbol, brand: c.brand, kicker: c.kicker, title: c.headline, done: { store.mark(c, c.confirmStatus) }, doneHelp: c.needsConfirmation ? "Confirm" : "Mark done", evidence: c.needsConfirmation ? c.reason : nil) { go(.item(c.id)) }
+              HomeRow(icon: Kind.of(c.card).symbol, brand: c.brand, kicker: c.kicker, title: c.headline, done: { store.mark(c, c.confirmStatus) }, doneHelp: c.needsConfirmation ? c.confirmAnswer : "Mark done", evidence: c.needsConfirmation ? c.reason : nil) { go(.item(c.id)) }
                 .opacity(0.75)
             }
           }
@@ -2084,8 +2096,7 @@ struct HomeRow: View {
     HStack(alignment: .center, spacing: 10) {
       if let done {
         Button(action: done) {
-          if doneHelp == "Confirm" { Text("Confirm").font(.caption) }
-          else { Image(systemName: hover ? "checkmark.circle" : "circle").font(.system(size: 15)) }
+          Image(systemName: hover ? "checkmark.circle" : "circle").font(.system(size: 15))
         }
           .buttonStyle(.borderless).foregroundStyle(.secondary).help(doneHelp).focusable(false)
       } else {
@@ -2381,7 +2392,7 @@ struct ItemPage: View {
                   }
                 }
                 HStack {
-                  Button("Confirm") { decide(card.confirmStatus) }
+                  Button(card.confirmAnswer) { decide(card.confirmStatus) }
                   Button(card.looksUnneeded ? "Keep" : "Not done") { decide("open") }
                 }.buttonStyle(.borderless).disabled(decision.busy || exporting)
               }

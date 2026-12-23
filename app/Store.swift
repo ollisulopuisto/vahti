@@ -45,6 +45,8 @@ struct Card: Codable, Identifiable, Hashable {
   var needsConfirmation: Bool { looksDone || looksUnneeded }
   var suggestionLabel: String { looksUnneeded ? "Not needed?" : "Looks done" }
   var confirmStatus: String { looksUnneeded ? "dismissed" : "done" }
+  // The answer that agrees with Vahti when it thinks a card is settled.
+  var confirmAnswer: String { looksUnneeded ? "Take it off" : "Yes, done" }
 }
 
 struct Event: Codable, Identifiable, Hashable {
@@ -60,11 +62,13 @@ struct Event: Codable, Identifiable, Hashable {
 
 struct Brief: Codable {
   struct Day: Codable { let events: [Event]; let tasks: [Card] }
-  struct More: Codable { let forgotten: Int?; let open: Int?; let maybe: Int? }
+  struct More: Codable { let forgotten: Int?; let open: Int?; let probablyDone: Int?; let maybe: Int? }
   let date: String
   let today: Day
   let forgotten: [Card]
   let open: [Card]
+  // What Vahti thinks is done or no longer needed, for a yes or no; none of the lists above hold these.
+  let probablyDone: [Card]?
   let maybe: [Card]
   let more: More
   let soon: Day
