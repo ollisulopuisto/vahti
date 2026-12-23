@@ -1235,7 +1235,7 @@ struct VaultView: View {
             ForEach(v.sources) { source($0, v) }
           }
           Panel(title: "Never kept") {
-            never("key", "Passwords, codes and card numbers, and anything a password manager copies")
+            never("key", "Passwords, codes, card and ID numbers, and anything a password manager copies")
             never("building.columns", "Banking, password and health apps, not even their notifications")
             never("eye.slash", "Adult sites, searches, downloads and copies")
             never("hand.raised", "Private and incognito windows")

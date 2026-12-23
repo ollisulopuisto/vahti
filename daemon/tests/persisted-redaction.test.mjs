@@ -38,13 +38,13 @@ test('startup repairs legacy rows and cached text once, with an idempotent migra
   const snapshot = JSON.stringify(db.prepare('select * from items order by id').all())
   assert.ok(!snapshot.includes(token))
   assert.ok(!JSON.stringify(db.prepare('select * from chats').all()).includes(token))
-  assert.equal(db.prepare("select count(*) n from migrations where id = 'redact-persisted-content-v2'").get().n, 1)
-  const at = db.prepare("select at from migrations where id = 'redact-persisted-content-v2'").get().at
+  assert.equal(db.prepare("select count(*) n from migrations where id = 'redact-persisted-content-v3'").get().n, 1)
+  const at = db.prepare("select at from migrations where id = 'redact-persisted-content-v3'").get().at
   db.close()
   db = open(path)
   try {
     assert.equal(JSON.stringify(db.prepare('select * from items order by id').all()), snapshot)
-    assert.equal(db.prepare("select at from migrations where id = 'redact-persisted-content-v2'").get().at, at)
+    assert.equal(db.prepare("select at from migrations where id = 'redact-persisted-content-v3'").get().at, at)
   } finally { db.close() }
 })
 const pem = ['-----BEGIN RSA PRIVATE KEY-----', 'MIIEowIBAAKCAQEA0', '-----END RSA PRIVATE KEY-----']
@@ -68,7 +68,7 @@ test('the v2 repair masks a PEM split across lines in already-stored metadata', 
   try {
     const stored = JSON.parse(db.prepare("select meta from items where id = 'pem-legacy'").get().meta)
     assert.deepEqual(stored.messages[0].text, ['here', '[PRIVATE KEY]'])
-    assert.equal(db.prepare("select count(*) n from migrations where id = 'redact-persisted-content-v2'").get().n, 1)
+    assert.equal(db.prepare("select count(*) n from migrations where id = 'redact-persisted-content-v3'").get().n, 1)
   } finally { db.close() }
 })
 test('the repair keeps search fingerprints of unchanged messages and drops only redacted ones', () => {

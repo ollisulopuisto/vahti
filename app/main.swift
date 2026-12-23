@@ -249,8 +249,7 @@ final class Eyes {
     searched += 1
     guard searched < 800, attribute(el, kAXRoleAttribute) as? String != "AXWebArea" else { return false }
     for attr in [kAXTitleAttribute, kAXDescriptionAttribute, kAXHelpAttribute] {
-      if let s = attribute(el, attr) as? String,
-         s.range(of: #"\b(incognito|inprivate|private browsing)\b"#, options: [.regularExpression, .caseInsensitive]) != nil { return true }
+      if let s = attribute(el, attr) as? String, PrivateWindow.named(in: s) { return true }
     }
     for c in attribute(el, kAXChildrenAttribute) as? [AXUIElement] ?? [] where marked(c, searched: &searched) { return true }
     return false
