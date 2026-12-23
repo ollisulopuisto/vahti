@@ -47,7 +47,7 @@ test('a Finnish personal identity code is masked with or without its label', () 
 
 test('a label followed by a long run of blanks is read quickly', () => {
   const started = performance.now()
-  redact('hetu ' + ' '.repeat(40000) + 'x')
+  for (const label of ['hetu', 'salasana', 'salasana on', 'koodi', 'vahvistuskoodi']) redact(label + ' '.repeat(40000) + 'x')
   assert.ok(performance.now() - started < 1000)
 })
 
@@ -55,6 +55,17 @@ test('login codes are masked', () => {
   assert.equal(redact('Your verification code is 482913').text, 'Your verification code is [CODE]')
   assert.equal(redact('Vaš jednokratni kod: 5521').text, 'Vaš jednokratni kod: [CODE]')
   assert.equal(redact('Kod za prijavu je 123456').text, 'Kod za prijavu je [CODE]')
+})
+
+test('Finnish and Swedish passwords and codes are masked', () => {
+  for (const [said, kept] of [
+    ['salasana: Tajna123!', 'salasana: [PASSWORD]'], ['Wifin salasana on kesa2026, tervetuloa', 'Wifin salasana on [PASSWORD] tervetuloa'],
+    ['Lösenord: hemligt', 'Lösenord: [PASSWORD]'], ['lösenordet är hemligt1', 'lösenordet är [PASSWORD]'],
+    ['Vahvistuskoodi on 482913', 'Vahvistuskoodi on [CODE]'], ['Kertakäyttökoodisi kirjautumiseen: 5521', 'Kertakäyttökoodisi kirjautumiseen: [CODE]'],
+    ['Koodisi on 482913.', 'Koodisi on [CODE].'], ['tunnusluku: 4829', 'tunnusluku: [CODE]'], ['Din engångskod är 482913', 'Din engångskod är [CODE]'],
+  ]) assert.equal(redact(said).text, kept, said)
+  for (const s of ['Salasana on vanhentunut', 'salasana pitää vaihtaa ennen 24.12.2026', 'Koodi on valmis, katso PR 1234', 'yhtiön tunnusluku 2026', 'turvakoodi maksaa 1200 €', 'koodikatselmointi 2026'])
+    assert.deepEqual(redact(s), { text: s, found: [] }, s)
 })
 
 test('"kod" meaning "at" and money amounts stay', () => {

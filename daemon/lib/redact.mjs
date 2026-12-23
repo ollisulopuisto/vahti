@@ -44,7 +44,12 @@ const RULES = [
   ['id', HETU, hetuRule],
   ['id', new RegExp(String.raw`\b(${ID_NAMES.join('|')})${ID_SEP}${ID_VALUE}`, 'giu'), idRule],
   ['id', new RegExp(String.raw`\b(${ID_CAPITALS.join('|')})${ID_SEP}${ID_VALUE}`, 'gu'), idRule],
-  ['password', /\b(password|passwd|lozinka|šifra|sifra|passwort|contraseña|contrasena|mot de passe|wachtwoord|senha|pass|pwd)(\s*[:=]\s*)\S+/gi, (m, label, sep) => `${label}${sep}[PASSWORD]`],
+  ['password', /\b(password|passwd|lozinka|šifra|sifra|passwort|contraseña|contrasena|mot de passe|wachtwoord|senha|salasana(?:ni|si|nne)?|lösenord(?:et)?|pass|pwd)(\s*[:=]\s*)\S+/gi, (m, label, sep) => `${label}${sep}[PASSWORD]`],
+  // "Salasana on vanhentunut" is news about a password, so after "on" only a word with a digit in it is one.
+  ['password', /\b(salasana(?:ni|si|nne)?|lösenord(?:et)?)(\s{1,5}(?:on|är)\s{1,5})(?=\S{0,60}\d)\S+/gi, (m, label, sep) => `${label}${sep}[PASSWORD]`],
+  // Finnish and Swedish codes. "Koodi" and "tunnusluku" are everyday words too, so they count only right before a number.
+  ['code', /\b((?:vahvistus|varmistus|kertakäyttö|kertakirjautumis|kirjautumis|turva|todennus)(?:koodi|tunnus)[a-z]{0,4}|(?:verifierings|engångs|säkerhets|bekräftelse)kod(?:en)?)([^\d\n]{0,30})(\d{4,8})\b(?!\s?(?:€|eur|kn|\$|usd|%))/gi, (m, label, mid) => `${label}${mid}[CODE]`],
+  ['code', /\b((?:koodi|tunnusluku|avainluku)(?:ni|si|nne)?|kod(?:en)?)(\s{0,5}(?::|on\b|är(?=\s))\s{0,5})(\d{4,8})\b(?!\s?(?:€|eur|kn|\$|usd|%))/gi, (m, label, mid) => `${label}${mid}[CODE]`],
   // "kod" alone also means "at" in Croatian, so it only counts as "kod:", "kod je" or "kod za"; money is never a code.
   ['code', /\b(code|PIN|OTP|TAN|verification|verifikacijski|jednokratni|sigurnosni|bestätigungscode|código|codigo|codice|kod(?=\s*(?::|je\b|za\b)))([^\d\n]{0,30})(\d{4,8})\b(?!\s?(?:€|eur|kn|\$|usd|%))/gi, (m, label, mid) => `${label}${mid}[CODE]`],
   // Not after @, / or =: WhatsApp mentions and tweet or video ids are long numbers too.
