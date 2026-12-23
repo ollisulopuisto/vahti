@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.7.39",
+    "date": "2026-12-23",
+    "title": "Send cards to OpenTodo",
+    "summary": "Tasks Vahti finds go to your OpenTodo list with one click, and tasks already there no longer show twice.",
+    "notes": [
+      "Send to OpenTodo adds a card to the Inbox of your own OpenTodo server, with its date, time and link. It needs a Full access token: connect again in Setup if yours is read-only.",
+      "Tasks from Todoist and OpenTodo no longer show on Vahti's lists, in heads-ups or in Apple Reminders. Search and Ask still know them."
+    ]
+  },
+  {
     "version": "0.7.38",
     "date": "2026-12-22",
     "title": "Due times at a glance, and updates in the app",
