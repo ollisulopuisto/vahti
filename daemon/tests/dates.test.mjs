@@ -36,7 +36,7 @@ test('an hour is not a Saturday', () => {
 })
 
 test('a clock time means the day it was sent', () => {
-  for (const words of ['9h', '09:05', 'u 15.13', '23:59', '24:00']) assert.equal(resolveDue(words, '', sat, `dolazim ${words}`), '2026-10-10', words)
+  for (const words of ['9h', '09:05', 'u 15.13', 'u 15.13.', '23:59', '24:00']) assert.equal(resolveDue(words, '', sat, `dolazim ${words}`), '2026-10-10', words)
 })
 
 test('the last day of February follows the year', () => {
@@ -45,5 +45,8 @@ test('the last day of February follows the year', () => {
 })
 
 test('a day or month that does not exist is no date', () => {
-  for (const words of ['32.10.', '31.2.', '31.4.2027', '15.0.', '32 lis', '45:10']) assert.equal(resolveDue(words, '', sat, `rok je ${words}`), '', words)
+  // Not even when the model made one of it.
+  for (const words of ['32.10.', '31.2.', '31.4.2027', '15.0.', '15.13.2026', '24.13.', '32 lis']) for (const model of ['', '2027-03-03'])
+    assert.equal(resolveDue(words, model, sat, `rok je ${words}`), '', `${words} ${model}`)
+  for (const words of ['45:10', '24:01']) assert.equal(resolveDue(words, '', sat, `rok je ${words}`), '', words)
 })
