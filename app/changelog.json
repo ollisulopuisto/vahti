@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.7.41",
+    "date": "2026-12-24",
+    "title": "Probably done, and safer checks",
+    "summary": "Cards that look finished wait apart for your answer, and Vahti is stricter about what it believes and keeps.",
+    "notes": [
+      "Cards Vahti thinks are done or no longer needed sit under Probably done, with why. They don't count as waiting on you.",
+      "A chat message read off the screen that only carries your name no longer closes a card by itself. Your own replies in a direct chat still do.",
+      "What you copy in a password manager or a banking app Vahti knows stays out, also right after the display slept.",
+      "What you copy in a browser is kept only with the Accessibility permission, since a private window can't be told apart without it.",
+      "Dates that don't exist, such as 31.2., no longer turn into another day."
+    ]
+  },
+  {
     "version": "0.7.40",
     "date": "2026-12-23",
     "title": "ID numbers and Finnish passwords stay out",
