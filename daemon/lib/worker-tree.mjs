@@ -27,8 +27,9 @@ export class WorkerTree {
     const found = descendantRows(rows, this.root, this.known)
     if (orphans) {
       // Detached double-forks may have already been reparented before a tree scan.
+      // Not only to process 1: on Linux a session manager can take them over instead.
       // Match the full random marker, not names or server-supplied process IDs.
-      const candidates = rows.filter(r => r.parent === 1 && !this.known.has(r.pid)
+      const candidates = rows.filter(r => !this.known.has(r.pid)
         && (!Number.isFinite(Date.parse(r.born)) || Date.parse(r.born) >= this.started))
       for (let i = 0; i < candidates.length; i += 64) {
         const batch = candidates.slice(i, i + 64)
