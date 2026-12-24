@@ -7,6 +7,9 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- The model's Python and other programs Vahti starts but doesn't ship, such as claude, codex and gh, no longer get Vahti's own macOS permissions, Full Disk Access included.
+
 ## [0.7.41] - 2026-12-24
 
 ### Changed

@@ -5,6 +5,8 @@
 #
 #   scripts/package-app.sh             signed with your Developer ID, not notarized (to try it on this Mac)
 #   scripts/package-app.sh --release   Developer ID, notarized and stapled: what getkier.com hands out
+#   scripts/package-app.sh --app       only dist/Vahti.app, without a signature
+#   scripts/package-app.sh --sign [--release]   the rest, from the dist/Vahti.app that is there: runs nothing it holds
 #
 # The release path refuses to guess: no Developer ID certificate or no notary credentials and it stops.
 #   VAHTI_SIGN_IDENTITY    defaults to the first "Developer ID Application" in the keychain
@@ -18,8 +20,15 @@ cd "$(dirname "$0")/.."
 [ ! -f scripts/local.env ] || . ./scripts/local.env
 export VAHTI_LANGUAGES="${VAHTI_LANGUAGES:-en,hr}"
 ROOT="$(pwd)"
-RELEASE=false
-[[ "${1:-}" == "--release" ]] && RELEASE=true
+RELEASE=false; BUILD_ONLY=false; SIGN_ONLY=false
+for option in "$@"; do
+  case "$option" in
+    --release) RELEASE=true ;;
+    --app) BUILD_ONLY=true ;;
+    --sign) SIGN_ONLY=true ;;
+    *) echo "package-app: unknown option $option" >&2; exit 2 ;;
+  esac
+done
 
 die() { echo "package-app: $*" >&2; exit 1; }
 step() { echo "==> $*"; }
@@ -30,9 +39,17 @@ MIN_OS="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' app/Info.pl
 OUT="$ROOT/dist"
 APP="$OUT/Vahti.app"
 RES="$APP/Contents/Resources"
+FW="$APP/Contents/Frameworks/Sparkle.framework"
 CACHE="$HOME/Library/Caches/vahti-build"
 
 IDENTITY="${VAHTI_SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 -oE '"Developer ID Application[^"]*"' | tr -d '"' || true)}"
+! $BUILD_ONLY || { ! $SIGN_ONLY && ! $RELEASE; } || die "--app makes the app only"
+! $SIGN_ONLY || [[ -d "$APP" ]] || die "--sign needs dist/Vahti.app"
+if $SIGN_ONLY; then
+  for key in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion; do
+    [[ "$(/usr/libexec/PlistBuddy -c "Print :$key" "$APP/Contents/Info.plist")" == "$(/usr/libexec/PlistBuddy -c "Print :$key" app/Info.plist)" ]] || die "dist/Vahti.app has another $key than this source"
+  done
+fi
 if $RELEASE; then
   [[ -n "$IDENTITY" ]] || die "no 'Developer ID Application' certificate in the keychain (developer.apple.com > Certificates)."
   PROFILE="${VAHTI_NOTARY_PROFILE:-vahti}"
@@ -42,6 +59,7 @@ else
 fi
 echo "Vahti $VERSION ($BUILD), macOS $MIN_OS+, signed by: $IDENTITY"
 
+if ! $SIGN_ONLY; then
 # --- Node ----------------------------------------------------------------------------------------------------------
 # The official nodejs.org build: one self-contained binary (Homebrew's links against other Homebrew libraries).
 step "Fetching Node"
@@ -70,7 +88,6 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$RES/runtime"
 swiftc -O -target "arm64-apple-macos$MIN_OS" -F "$SPARKLE" -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
   app/*.swift -o "$APP/Contents/MacOS/Vahti"
 # Sparkle, for updates (app/Updater.swift); Vahti isn't sandboxed, so without its XPC services.
-FW="$APP/Contents/Frameworks/Sparkle.framework"
 ditto "$SPARKLE/Sparkle.framework" "$FW"
 rm -rf "$FW/XPCServices" "$FW/Versions/B/XPCServices"
 if xcrun -sdk macosx -f "${METAL:-metal}" >/dev/null 2>&1; then
@@ -135,11 +152,16 @@ fi
 find "$RES/daemon" \( -name '__pycache__' -o -name '.DS_Store' \) -prune -exec rm -rf {} +
 cp "$NODE_DIR/bin/node" "$RES/runtime/node"
 cp "$NODE_DIR/LICENSE" "$RES/runtime/LICENSE"
+# Beside Node: starts what isn't Vahti's own without Vahti's permissions (daemon/lib/child-process.mjs).
+xcrun clang -O2 -Wall -Werror -target "arm64-apple-macos$MIN_OS" app/helpers/disclaim.c -o "$RES/runtime/disclaim"
+fi
+! $BUILD_ONLY || { echo "$APP (Node $NODE_VERSION), not signed"; exit 0; }
 
 # --- Signing -------------------------------------------------------------------------------------------------------
 # Inside out: Node and Sparkle's helpers first, Node with what V8 needs under the hardened runtime (JIT only: unsigned
 # executable memory is not needed), then the app around it.
 step "Signing"
+rm -f "$OUT"/*.dmg
 ENT="$(mktemp -d)/node.entitlements"
 cat > "$ENT" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -151,6 +173,7 @@ cat > "$ENT" <<'PLIST'
 </plist>
 PLIST
 codesign --force --timestamp --options runtime --entitlements "$ENT" --identifier to.sulopuis.vahti.node --sign "$IDENTITY" "$RES/runtime/node"
+codesign --force --timestamp --options runtime --identifier to.sulopuis.vahti.disclaim --sign "$IDENTITY" "$RES/runtime/disclaim"
 for part in "$FW/Versions/B/Autoupdate" "$FW/Versions/B/Updater.app" "$FW"; do codesign --force --timestamp --options runtime --sign "$IDENTITY" "$part"; done
 # The app writes plans and dated tasks into Calendar and Reminders (PhoneSync.swift); under the hardened runtime that
 # takes the calendars entitlement, the one Apple documents for EventKit (Calendar and Reminders), without which macOS
@@ -214,4 +237,4 @@ xattr -c "$OUT/Vahti.dmg"
   # Stapling the DMG changes its length and signature: regenerate and check final metadata.
   [ "${VAHTI_VALIDATE_RELEASE:-false}" != "true" ] || scripts/release-app.sh --validate-only
 fi
-echo "$OUT/Vahti.dmg ($(du -h "$OUT/Vahti.dmg" | cut -f1), Node $NODE_VERSION)"
+echo "$OUT/Vahti.dmg ($(du -h "$OUT/Vahti.dmg" | cut -f1))"

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync, rmSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { childEnv, executable, execFileSync } from '../lib/child-process.mjs'
+import { childEnv, executable, execFileSync, launch } from '../lib/child-process.mjs'
 const dir = mkdtempSync(join(tmpdir(), 'vahti-env-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
 test('hostile inherited paths and interpreter startup settings never reach children', () => {
@@ -44,4 +44,16 @@ test('a child\'s own settings pass, but not where to look for programs or the wo
   process.env.VAHTI_TEST_AMBIENT = 'fixture'
   try { assert.equal(childEnv().VAHTI_TEST_AMBIENT, undefined) } finally { delete process.env.VAHTI_TEST_AMBIENT }
   assert.equal(plain.VAHTI_DATA_DIR, process.env.VAHTI_DATA_DIR)
+})
+test('in the packaged app only macOS\'s and Vahti\'s own programs keep Vahti\'s permissions', () => {
+  const packaged = { packaged: true, helper: '/Vahti/disclaim' }
+  for (const own of ['/usr/bin/git', '/usr/libexec/PlistBuddy', '/bin/ps', process.execPath]) assert.deepEqual(launch(own, ['-x'], packaged), [own, ['-x']])
+  for (const other of [join(dir, 'llm/bin/python'), '/opt/homebrew/bin/gh', '/usr/local/bin/codex', '/usr/bin/../local/bin/claude']) {
+    assert.deepEqual(launch(other, ['-x'], packaged), ['/Vahti/disclaim', [other, '-x']])
+    assert.deepEqual(launch(other, ['-x']), [other, ['-x']], 'a development run has no helper')
+  }
+  const source = readFileSync(new URL('../lib/child-process.mjs', import.meta.url), 'utf8')
+  const starts = source.split('\n').filter(l => /child\.(spawn|execFile|execFileSync)\(/.test(l))
+  assert.equal(starts.length, 4)
+  for (const l of starts) assert.match(l, /\.\.\.launch\(command, args\)/)
 })
