@@ -12,7 +12,10 @@ test('tree traversal follows parents across sessions and rejects reused PIDs', (
   assert.deepEqual(descendantRows(rows, 99, new Map([[13, 'old birth']])).map(r => r.pid), [])
   assert.deepEqual(descendantRows(rows, 99, new Map([[13, rows[3].born]])).map(r => r.pid), [13])
 })
-test('a detached process carrying the worker\'s tag is stopped whoever took it over, and no other is', async t => {
+for (const zone of ['UTC', 'Europe/Helsinki', 'Pacific/Kiritimati', 'America/Los_Angeles']) test(`a detached process carrying the worker\'s tag is stopped whoever took it over, and no other is (${zone})`, async t => {
+  const before = process.env.TZ
+  process.env.TZ = zone
+  t.after(() => { if (before === undefined) delete process.env.TZ; else process.env.TZ = before })
   // The parent here is this test, not process 1: on Linux a session manager or a CI agent can take orphans over.
   const tag = randomUUID()
   const start = async (env) => {

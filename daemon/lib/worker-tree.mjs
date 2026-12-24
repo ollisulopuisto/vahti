@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 const exec = promisify(execFile)
-const ps = async args => (await exec('/bin/ps', args, { env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, timeout: 2000, maxBuffer: 16 * 1024 * 1024 })).stdout
+const ps = async args => (await exec('/bin/ps', args, { env: { PATH: '/usr/bin:/bin', LC_ALL: 'C', TZ: 'UTC' }, timeout: 2000, maxBuffer: 16 * 1024 * 1024 })).stdout
 
 export function processRows(output) {
   return String(output).trim().split('\n').flatMap(line => {
@@ -20,8 +20,11 @@ export function descendantRows(rows, root, known = new Map()) {
   }
   return [...found.values()]
 }
+// ps writes the start time without a zone, so it is asked for UTC and read as UTC, whatever zone either side runs in.
+const bornAt = r => Date.parse(`${r.born} UTC`)
 export class WorkerTree {
-  constructor(root, tag) { this.root = root; this.tag = tag; this.known = new Map(); this.started = Date.now() - 1000 }
+  // It gives whole seconds, and on Linux counts them from a boot time cut to a second: up to two seconds early together.
+  constructor(root, tag) { this.root = root; this.tag = tag; this.known = new Map(); this.started = Date.now() - 3000 }
   async scan({ orphans = false } = {}) {
     const rows = processRows(await ps(['-axo', 'pid=,ppid=,uid=,lstart='])).filter(r => r.uid === process.getuid() && r.pid !== process.pid)
     const found = descendantRows(rows, this.root, this.known)
@@ -30,7 +33,7 @@ export class WorkerTree {
       // Not only to process 1: on Linux a session manager can take them over instead.
       // Match the full random marker, not names or server-supplied process IDs.
       const candidates = rows.filter(r => !this.known.has(r.pid)
-        && (!Number.isFinite(Date.parse(r.born)) || Date.parse(r.born) >= this.started))
+        && (!Number.isFinite(bornAt(r)) || bornAt(r) >= this.started))
       for (let i = 0; i < candidates.length; i += 64) {
         const batch = candidates.slice(i, i + 64)
         let output = ''
