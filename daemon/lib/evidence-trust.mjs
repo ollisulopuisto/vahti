@@ -13,6 +13,11 @@ export function ownerAuthored(row) {
   if (row.source === 'mail' && meta.ownerSent !== true) return false
   return row.from_me === 1 || row.from_me === true || row.fromMe === true
 }
+// A chat read off the screen names its senders and nothing more, and anyone can call themselves what you are called. Such
+// a line counts as yours for reading, but it settles nothing by itself unless the collector saw it was yours some other
+// way: in a direct chat, a message under a name that is not the other person's.
+const BY_NAME = new Set(['discord', 'chat'])
+export const ownerProven = row => ownerAuthored(row) && (!BY_NAME.has(row.source) || evidenceMeta(row).ownerProof === true)
 export function evidenceTrust(row) {
   const meta = evidenceMeta(row), owner = ownerAuthored(row)
   return {

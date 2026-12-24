@@ -1,0 +1,6 @@
+{
+  "name": "vahti-bun",
+  "private": true,
+  "description": "The Bun that takes the comments out of the packaged daemon, fixed to one version and hash.",
+  "dependencies": { "@oven/bun-darwin-aarch64": "1.5.0" }
+}

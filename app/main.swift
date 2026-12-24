@@ -177,7 +177,8 @@ final class Eyes {
   private var capturePolicy: CapturePolicy?
   private var flushing = false
   // Banking, password and health apps: nothing is read while they're in front, not even the clipboard.
-  private var quietApps: Set<String> = []
+  // Nil until the list has been read once: not knowing which apps those are, Vahti takes nothing from the clipboard.
+  private var quietApps: Set<String>?
   private var browsers: Set<String> = []
   private var seen: [String: Set<String>] = [:]
   private var seenOrder: [String: [String]] = [:]
@@ -190,7 +191,7 @@ final class Eyes {
       return (try? JSONSerialization.jsonObject(with: data) as? [String]).map(Set.init)
     }
     screenApps = list("screen-apps.json") ?? []
-    quietApps = list("quiet-apps.json") ?? []
+    quietApps = list("quiet-apps.json") ?? quietApps
     // A browser is any app macOS would open a web link with, so new ones count without a list.
     browsers = Set(NSWorkspace.shared.urlsForApplications(toOpen: URL(string: "https://example.com")!).compactMap { Bundle(url: $0)?.bundleIdentifier })
   }
@@ -224,14 +225,19 @@ final class Eyes {
     let pb = NSPasteboard.general
     guard pb.changeCount != lastChange else { return }
     lastChange = pb.changeCount
-    guard capturePolicy?.permits(source: "clipboard", app: front?.bundle ?? "", name: front?.name ?? "") == true else { return }
-    if let f = front, quietApps.contains(f.bundle) || f.bundle == Bundle.main.bundleIdentifier { return }
-    // Private and incognito windows keep no history, so what is copied in them isn't kept either.
-    if let f = front, browsers.contains(f.bundle), privateWindow() { return }
+    // Asked now, not remembered: after the display slept or a menu bar app was used, `front` is empty until the next
+    // switch. Without knowing the app, nothing is kept.
+    guard let app = NSWorkspace.shared.frontmostApplication, let bundle = app.bundleIdentifier, let quietApps else { return }
+    let name = app.localizedName ?? bundle
+    guard capturePolicy?.permits(source: "clipboard", app: bundle, name: name) == true else { return }
+    if quietApps.contains(bundle) || bundle == Bundle.main.bundleIdentifier { return }
+    // Private and incognito windows keep no history, so what is copied in them isn't kept either. Only Accessibility can
+    // tell them apart, so without it nothing copied in a browser is kept.
+    if browsers.contains(bundle), !AXIsProcessTrusted() || privateWindow() { return }
     let types = (pb.types ?? []).map(\.rawValue)
     if types.contains(where: { secretTypes.contains($0) || $0.lowercased().contains("password") }) { return }
     guard let raw = pb.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), raw.count > 1 else { return }
-    emit("clipboard", thread: front?.name ?? "Clipboard", text: String(raw.prefix(4000)), meta: ["app": front?.bundle ?? ""])
+    emit("clipboard", thread: name, text: String(raw.prefix(4000)), meta: ["app": bundle])
   }
 
   private func privateWindow() -> Bool {
@@ -292,7 +298,7 @@ final class Eyes {
     if Date().timeIntervalSince(lastBackground) >= 20 {
       lastBackground = Date()
       for app in NSWorkspace.shared.runningApplications {
-        guard let b = app.bundleIdentifier, b != frontBundle, screenApps.contains(b), !quietApps.contains(b), capturePolicy?.permits(source: "screen", app: b, name: app.localizedName ?? "") == true else { continue }
+        guard let b = app.bundleIdentifier, b != frontBundle, screenApps.contains(b), quietApps?.contains(b) == false, capturePolicy?.permits(source: "screen", app: b, name: app.localizedName ?? "") == true else { continue }
         targets.append((app, true))
       }
     }

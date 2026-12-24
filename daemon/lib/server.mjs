@@ -105,6 +105,8 @@ export function serve(db, { install, port = config.port } = {}) {
   // Rate limit: 120 requests per minute per client. A runaway local script
   // cannot drown the daemon in collection, model or ingest calls. All requests
   // are counted, authenticated or not, so the check also slows auth probing.
+  // The two are counted apart: anything on this Mac can send requests without
+  // the key, and those must not use up what the app itself may send.
   const rateLimit = new Map()
   const RATE_WINDOW_MS = 60 * 1000
   const RATE_MAX = 120
@@ -167,7 +169,7 @@ export function serve(db, { install, port = config.port } = {}) {
       if (!hosts.has(req.headers.host)) return json(res, { error: 'forbidden' }, 403)
       if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) return json(res, { error: 'forbidden origin' }, 403)
       const ip = req.socket.remoteAddress || '127.0.0.1'
-      const retryAfter = rateLimited(ip)
+      const retryAfter = rateLimited(`${nonce || authedBrowser(req) ? 'known' : 'unknown'} ${ip}`)
       if (retryAfter) {
         res.setHeader('retry-after', String(retryAfter))
         return json(res, { error: 'too many requests' }, 429)

@@ -3,7 +3,8 @@ import { evidenceMeta, ownerAuthored } from './evidence-trust.mjs'
 // Keep quoted replies, forwarded messages and signatures out of authored evidence.
 export function newlyWritten(value) {
   const text = String(value || '').replace(/\r\n?/g, '\n')
-  const stop = /(?:<blockquote\b|<[^>]*(?:gmail_quote|gmail_signature|yahoo_quoted|divRplyFwdMsg|appendonsend)[^>]*>|(?:^|\n)\s*(?:On\s+[^\n]*wrote:|From:|Od:|Sent from\b|Get Outlook\b|--\s*(?:\n|$)|_{5,}|-{2,}\s*(?:Original Message|Forwarded message)|(?:Best(?: regards)?|Kind regards|Regards|Thanks|Thank you|Cheers|Lijep pozdrav|Srdačan pozdrav|Pozdrav)[,!]?\s*(?:\n|$)))/i
+  // Every part reads the text once: a message made of nothing but line breaks or "<" must not keep the daemon busy.
+  const stop = /(?:<blockquote\b|<[^<>]*(?:gmail_quote|gmail_signature|yahoo_quoted|divRplyFwdMsg|appendonsend)|(?:^|\n)[^\S\n]*(?:On\s[^\n]*wrote:|From:|Od:|Sent from\b|Get Outlook\b|--\s*(?:\n|$)|_{5,}|-{2,}\s*(?:Original Message|Forwarded message)|(?:Best(?: regards)?|Kind regards|Regards|Thanks|Thank you|Cheers|Lijep pozdrav|Srdačan pozdrav|Pozdrav)[,!]?\s*(?:\n|$)))/i
   return text.split(stop)[0].split('\n').filter(line => !/^\s*>/.test(line)).join('\n').trim()
 }
 export function authoredText(row) {

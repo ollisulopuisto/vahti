@@ -137,9 +137,6 @@ import SwiftUI
 
   // MARK: SPUUpdaterDelegate
 
-  // VAHTI_UPDATE_FEED points a copy at another appcast, for trying an update out without publishing one.
-  nonisolated func feedURLString(for updater: SPUUpdater) -> String? { ProcessInfo.processInfo.environment["VAHTI_UPDATE_FEED"] }
-
   // The login agent keeps Vahti running (KeepAlive), so launchd brings it back once it quits for the install, and main.swift
   // restarts it if launchd was quicker than the install. Sparkle relaunching it as well would open a second copy.
   nonisolated static var relaunches: Bool { ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"] != "to.sulopuis.vahti.agent" }

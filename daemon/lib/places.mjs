@@ -32,7 +32,7 @@ export function homes(db, summary, before, auth = localAuthorization()) {
   return null
 }
 
-const text = (s) => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&#8217;|&rsquo;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
+const text = (s) => String(s || '').replace(/<[^<>]+>/g, ' ').replace(/&#8217;|&rsquo;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
 const day = (d) => new Intl.DateTimeFormat('en-GB', { timeZone: config.timezone, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(d)
 
 // What a page or feed shows right now: a feed's newest entries with their dates, or a page's headings.
@@ -48,8 +48,8 @@ async function look(url, since) {
     })
     return `${url}, newest first:\n${lines.map((l) => `  - ${l}`).join('\n')}`
   } catch {
-    const heads = [...body.matchAll(/<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/gi)].map((m) => text(m[1])).filter(Boolean).slice(0, 6)
-    return `${url}, headings now: ${heads.join(' | ') || text(body.match(/<title>([\s\S]*?)<\/title>/i)?.[1]) || 'nothing readable'}`
+    const heads = [...body.matchAll(/<h[1-3][^<>]{0,500}>([\s\S]{0,500}?)<\/h[1-3]>/gi)].map((m) => text(m[1])).filter(Boolean).slice(0, 6)
+    return `${url}, headings now: ${heads.join(' | ') || text(body.match(/<title>([\s\S]{0,500}?)<\/title>/i)?.[1]) || 'nothing readable'}`
   }
 }
 

@@ -160,6 +160,13 @@ test('context timeline retains source timestamps without exposing evidence inter
   assert.deepEqual(Object.keys(pr).sort(), ['kind', 'line', 'ts', 'url'])
 })
 
+test('requests without the key cannot use up what the app may send', async () => {
+  let res
+  for (let i = 0; i < 125; i++) res = await get('/api/status')
+  assert.equal(res.status, 429)
+  assert.equal((await get('/api/status', auth)).status, 200)
+})
+
 test('requests exceeding rate limit receive 429 with retry-after header', async () => {
   let res
   for (let i = 0; i < 125; i++) res = await get('/api/status', auth)
