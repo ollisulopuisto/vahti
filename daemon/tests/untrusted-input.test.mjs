@@ -139,12 +139,24 @@ test('Forget removes the calendar files that quote what was forgotten', (t) => {
   assert.equal(existsSync(ics), false)
 })
 
-test('the build never hands the certificate to a pull request, and only a run of main publishes', () => {
+test('no package code runs beside a secret or a token that can write, and only a run of main signs', () => {
   const text = readFileSync(new URL('../../.github/workflows/build.yml', import.meta.url), 'utf8')
-  const steps = text.split(/\n      - name: /).slice(1)
-  const secret = steps.filter((s) => /secrets\.(?!GITHUB_TOKEN)/.test(s))
-  assert.equal(secret.length, 3)
-  for (const s of secret) assert.match(s, /if: github\.event_name != 'pull_request'|github\.ref == 'refs\/heads\/main' && secrets|if: .*inputs\.publish/)
+  const [head, ...rest] = text.split(/\n  (?=(?:check|build|sign|publish):\n)/)
+  const job = Object.fromEntries(rest.map((j) => [j.slice(0, j.indexOf(':')), j]))
+  assert.deepEqual(Object.keys(job), ['check', 'build', 'sign', 'publish'])
+  assert.match(head, /\npermissions:\n  contents: read\n/)
+  for (const name of ['check', 'sign']) {
+    assert.match(job[name], /secrets\./)
+    assert.match(job[name], /\n    environment: release\n/)
+    assert.doesNotMatch(job[name], /npm |npx |pip |\bbun\b|--app|permissions:/)
+  }
+  assert.match(job.check, /if: github\.event_name == 'workflow_dispatch'/)
+  assert.match(job.sign, /needs\.check\.result == 'success' && needs\.build\.result == 'success'/)
+  assert.doesNotMatch(job.build, /secrets\.|github\.token|permissions:|environment:/)
+  assert.match(job.publish, /permissions:\n      contents: write\n/)
+  assert.doesNotMatch(job.publish, /secrets\.|checkout|npm |node /)
+  assert.equal(text.match(/contents: write/g).length, 1)
+  assert.equal(text.match(/actions\/checkout@/g).length, text.match(/persist-credentials: false/g).length)
   assert.doesNotMatch(text, /tags:|install -g/)
   for (const [, ref] of text.matchAll(/uses: \S+@(\S+)/g)) assert.match(ref, /^[a-f0-9]{40}$/)
 })

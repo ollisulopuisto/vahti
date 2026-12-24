@@ -21,4 +21,6 @@ python3 "$(dirname "$0")/ci/verify_entitlements.py" "$APP"
 lipo "$APP/Contents/MacOS/Vahti" -verify_arch arm64
 test -x "$APP/Contents/Resources/runtime/node"
 lipo "$APP/Contents/Resources/runtime/node" -verify_arch arm64
+test -x "$APP/Contents/Resources/runtime/disclaim"
+lipo "$APP/Contents/Resources/runtime/disclaim" -verify_arch arm64
 printf 'Verified notarized Vahti app, bundled runtime and disk image.\n'

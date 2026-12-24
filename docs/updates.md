@@ -22,6 +22,14 @@ rm ~/vahti-sparkle.key
 The key stays in your login keychain. Keep a copy in a password manager as well. Never commit it or paste it into a
 chat or an issue.
 
+Better still, keep it and the Apple secrets where only a run of `main` can read them:
+
+1. In the repository's Settings > Environments, open `release` (or make it) and under *Deployment branches and tags*
+   allow only `main`.
+2. Add the same secrets to that environment: `SPARKLE_PRIVATE_KEY`, the certificate and its password, `APPLE_ID`,
+   `APPLE_APP_PASSWORD` and `APPLE_TEAM_ID`.
+3. Make a notarized build without **publish**. When it works, delete the repository secrets of the same names.
+
 Then make a notarized build of `main` and install it by hand. Copies from before that can't update themselves.
 
 ## Publish an update
@@ -32,7 +40,9 @@ Then make a notarized build of `main` and install it by hand. Copies from before
 
 The workflow makes the release `vVERSION` with the disk image, its checksum and the signed `appcast.xml`. It stops before
 building if the version is already tagged, the build number isn't higher or the changelog entry is missing. Pushing
-a tag publishes nothing. A run without **publish** only adds a disk image to the draft release, which
+a tag publishes nothing. Only the job that tests and builds runs code from packages, and it sees no secret; another signs
+what it made, and a third, the only one that can write to the repository, delivers it. The files pass between them as
+workflow artifacts kept for a day. A run without **publish** only adds a disk image to the draft release, which
 nobody is offered.
 
 Every installed copy looks at the release GitHub marks as latest. Don't mark another release, one without

@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       notarize:
-        description: 'Notarize with Apple (requires secrets)'
+        description: 'Sign and notarize (main only, requires secrets)'
         required: false
         type: boolean
         default: true
@@ -21,39 +21,44 @@ on:
 permissions:
   contents: read
 
+# One release at a time; every other run is on its own.
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'vahti-release' || github.run_id }}
+  cancel-in-progress: false
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   VAHTI_LANGUAGES: 'en,hr'
 
+# Four jobs, so that no code from a package ever runs beside a secret or a token that can write (docs/updates.md):
+# check and sign see the secrets but install nothing, build installs and runs everything but sees no secret, and only
+# publish can write to the repository. Pull requests and pushes run build alone.
 jobs:
-  build:
-    name: Build macOS App & DMG
-    runs-on: macos-latest
-    permissions:
-      contents: write
+  # Before the long build: everything that would stop a release at the end. Also the public half of the update key.
+  check:
+    name: Check release settings
+    if: github.event_name == 'workflow_dispatch' && (inputs.notarize || inputs.publish)
+    runs-on: ubuntu-latest
+    environment: release
+    outputs:
+      public_key: ${{ steps.updates.outputs.public_key }}
     steps:
-      - name: Check out repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - name: Set up Node.js 24
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          node-version: 24
-
-      # Before the long build: everything that would stop a release at the end. Also the public half of the update
-      # key (docs/updates.md), only for builds of main.
+          persist-credentials: false
       - name: Check release settings
         id: updates
         env:
-          VAHTI_SPARKLE_PRIVATE_KEY: ${{ github.ref == 'refs/heads/main' && secrets.SPARKLE_PRIVATE_KEY || '' }}
-          PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
-          NOTARIZE: ${{ github.event_name == 'workflow_dispatch' && inputs.notarize }}
+          VAHTI_SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          PUBLISH: ${{ inputs.publish }}
+          NOTARIZE: ${{ inputs.notarize }}
         run: |
           fail() { echo "::error::$*"; exit 1; }
-          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' app/Info.plist)
-          build=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' app/Info.plist)
+          plist() { python3 -c 'import plistlib, sys; print(plistlib.load(open("app/Info.plist", "rb"))[sys.argv[1]])' "$1"; }
+          version=$(plist CFBundleShortVersionString)
+          build=$(plist CFBundleVersion)
+          [ "$GITHUB_REF" = refs/heads/main ] || fail "Sign and publish only from main."
           if [ "$PUBLISH" = true ]; then
-            [ "$GITHUB_REF" = refs/heads/main ] || fail "Publish only from main."
             [ "$NOTARIZE" = true ] || fail "Publishing needs a notarized build."
             [ -n "$VAHTI_SPARKLE_PRIVATE_KEY" ] || fail "Publishing needs the SPARKLE_PRIVATE_KEY secret (docs/updates.md)."
             tags=$(git ls-remote --tags origin "refs/tags/v$version")
@@ -66,6 +71,22 @@ jobs:
           else
             echo "No update signing key: this build will not update itself."
           fi
+
+  build:
+    name: Build macOS App & DMG
+    needs: check
+    if: ${{ !cancelled() && (needs.check.result == 'success' || needs.check.result == 'skipped') }}
+    runs-on: macos-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
 
       - name: Set up Bun
         # npm, not oven-sh/setup-bun: the action downloads Bun from the oven-sh/bun
@@ -108,10 +129,53 @@ jobs:
       - name: Native dummy-keychain transport smoke check
         run: python3 tests/manual/test_macos_keychain_transport.py -v
 
-      # Never for a pull request: its code has not been reviewed yet, and it is built without the certificate.
+      - name: Build Vahti.app
+        env:
+          VAHTI_SPARKLE_PUBLIC_KEY: ${{ needs.check.outputs.public_key }}
+        run: |
+          scripts/package-app.sh --app
+          COPYFILE_DISABLE=1 tar -cf Vahti.app.tar -C dist Vahti.app
+
+      # What the sign job does in a release, here with an ad hoc signature from the same archive.
+      - name: Package it for a test
+        if: needs.check.result == 'skipped'
+        env:
+          DMG_WELCOME_CAPTURE_LOG: "1"
+        run: |
+          rm -rf dist && mkdir dist && tar -xf Vahti.app.tar -C dist
+          scripts/package-app.sh --sign
+
+      - name: Other programs run without Vahti's permissions
+        run: VAHTI_TEST_APP=dist/Vahti.app python3 tests/manual/test_disclaim.py -v
+
+      # Kept a day, and only in a release run: artifact storage is metered, runs are not.
+      - name: Hand the app to the sign job
+        if: needs.check.result == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: unsigned-app
+          path: Vahti.app.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  sign:
+    name: Sign and notarize
+    needs: [check, build]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.build.result == 'success' && inputs.notarize }}
+    runs-on: macos-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: unsigned-app
+      - name: Unpack the app
+        run: mkdir dist && tar -xf Vahti.app.tar -C dist
+
       - name: Set up Apple Code Signing & Notarization
         id: certs
-        if: github.event_name != 'pull_request'
         env:
           BUILD_CERT_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 || secrets.APPLE_CERTIFICATE_BASE64 || secrets.APPLE_CERTIFICATE_P12 }}
           P12_PWD: ${{ secrets.P12_PASSWORD || secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -147,64 +211,82 @@ jobs:
             echo "has_notary=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build and Package App
+      - name: Sign and notarize the app
         env:
           DMG_WELCOME_CAPTURE_LOG: "1"
-          VAHTI_SPARKLE_PUBLIC_KEY: ${{ steps.updates.outputs.public_key }}
         run: |
-          SHOULD_NOTARIZE="${{ github.event_name == 'workflow_dispatch' && inputs.notarize }}"
-          if [ "$SHOULD_NOTARIZE" = "true" ]; then
-            if [ "${{ steps.certs.outputs.has_cert }}" != "true" ] || [ "${{ steps.certs.outputs.has_notary }}" != "true" ]; then
-              echo "::error::Notarized builds require both Developer ID certificate and notary credentials."
-              exit 1
-            fi
-            echo "==> Building Release Package (Notarized)..."
-            scripts/package-app.sh --release
-          else
-            echo "==> Building Package (Self-contained, non-notarized test build)..."
-            scripts/package-app.sh
+          if [ "${{ steps.certs.outputs.has_cert }}" != "true" ] || [ "${{ steps.certs.outputs.has_notary }}" != "true" ]; then
+            echo "::error::Notarized builds require both Developer ID certificate and notary credentials."
+            exit 1
           fi
+          scripts/package-app.sh --sign --release
 
       - name: Remove signing keychain
         if: always()
         run: security delete-keychain "$RUNNER_TEMP/build.keychain" || true
 
-      # No workflow artifacts: public standard-runner builds are free, but
-      # artifact retention is separately metered. Deliver only to Releases.
       - name: Verify and name the notarized download
-        if: github.event_name == 'workflow_dispatch' && inputs.notarize
         run: |
           bash scripts/verify-notarized.sh dist/Vahti.dmg
           version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' app/Info.plist)
-          if [ "${{ github.event_name == 'workflow_dispatch' && !inputs.publish }}" = "true" ]; then
-            name="Vahti-$version-manual.${{ github.run_number }}-macos-arm64.dmg"
-          else
+          if [ "${{ inputs.publish }}" = "true" ]; then
             name="Vahti-$version-macos-arm64.dmg"
+          else
+            name="Vahti-$version-manual.${{ github.run_number }}-macos-arm64.dmg"
           fi
-          mkdir -p release
-          cp dist/Vahti.dmg "release/$name"
-          (cd release && shasum -a 256 "$name" > "$name.sha256" && shasum -a 256 -c "$name.sha256")
+          mkdir -p delivery/release
+          cp dist/Vahti.dmg "delivery/release/$name"
+          (cd delivery/release && shasum -a 256 "$name" > "$name.sha256" && shasum -a 256 -c "$name.sha256")
           echo "Verified download: $name"
-          cat "release/$name.sha256"
+          cat "delivery/release/$name.sha256"
 
       - name: Sign the update feed
-        id: feed
-        if: steps.updates.outputs.public_key != '' && github.event_name == 'workflow_dispatch' && inputs.publish
+        if: inputs.publish
         env:
           VAHTI_SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: |
           plist() { /usr/libexec/PlistBuddy -c "Print :$1" dist/Vahti.app/Contents/Info.plist; }
           version=$(plist CFBundleShortVersionString)
           name="Vahti-$version-macos-arm64.dmg"
-          node scripts/update-feed.mjs appcast "release/$name" \
+          node scripts/update-feed.mjs appcast "delivery/release/$name" \
             "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/$name" \
-            "$version" "$(plist CFBundleVersion)" "$(plist LSMinimumSystemVersion)" "$(plist SUPublicEDKey)" > release/appcast.xml
-          xmllint --nonet --noout release/appcast.xml
-          node scripts/update-feed.mjs notes "$version" > "$RUNNER_TEMP/release-notes.md"
-          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+            "$version" "$(plist CFBundleVersion)" "$(plist LSMinimumSystemVersion)" "$(plist SUPublicEDKey)" > delivery/release/appcast.xml
+          xmllint --nonet --noout delivery/release/appcast.xml
+          node scripts/update-feed.mjs notes "$version" > delivery/notes.md
+          echo "v$version" > delivery/tag
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: delivery
+          path: delivery
+          retention-days: 1
+          if-no-files-found: error
+
+  # The only job that can write to the repository. It runs no code from it.
+  publish:
+    name: Deliver to Releases
+    needs: sign
+    if: ${{ !cancelled() && needs.sign.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: delivery
+          path: delivery
+      - name: Check what was signed
+        id: delivery
+        run: |
+          (cd delivery/release && sha256sum -c ./*.sha256)
+          if [ "${{ inputs.publish }}" = "true" ]; then
+            test -s delivery/release/appcast.xml && test -s delivery/notes.md
+            grep -Eqx 'v[0-9]+(\.[0-9]+)+' delivery/tag
+            echo "tag=$(cat delivery/tag)" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Deliver manual notarized DMG to draft release
-        if: github.event_name == 'workflow_dispatch' && inputs.notarize && !inputs.publish
+        if: ${{ !inputs.publish }}
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: manual-vahti
@@ -216,17 +298,15 @@ jobs:
           prerelease: true
           make_latest: false
           fail_on_unmatched_files: true
-          files: release/*
+          files: delivery/release/*
 
       - name: Publish GitHub Release
-        if: github.event_name == 'workflow_dispatch' && inputs.publish && steps.feed.outputs.tag != ''
+        if: inputs.publish && steps.delivery.outputs.tag != ''
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          tag_name: ${{ steps.feed.outputs.tag }}
+          tag_name: ${{ steps.delivery.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          body_path: ${{ format('{0}/release-notes.md', runner.temp) }}
+          body_path: delivery/notes.md
           make_latest: true
           fail_on_unmatched_files: true
-          files: release/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          files: delivery/release/*

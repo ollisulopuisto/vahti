@@ -110,7 +110,6 @@ class CredentialTests(unittest.TestCase):
         self.assertIn("macos_ci_credentials.py import-certificate", text)
         self.assertIn("macos_ci_credentials.py store-notary-credentials", text)
         self.assertIn("Native dummy-keychain transport smoke check", text)
-        self.assertNotIn("upload-artifact", text)
         self.assertNotIn("actions/cache", text)
         self.assertIn("shasum -a 256", text)
 
