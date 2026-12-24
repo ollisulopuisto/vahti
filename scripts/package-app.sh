@@ -39,6 +39,7 @@ MIN_OS="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' app/Info.pl
 OUT="$ROOT/dist"
 APP="$OUT/Vahti.app"
 RES="$APP/Contents/Resources"
+FW="$APP/Contents/Frameworks/Sparkle.framework"
 CACHE="$HOME/Library/Caches/vahti-build"
 
 IDENTITY="${VAHTI_SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 -oE '"Developer ID Application[^"]*"' | tr -d '"' || true)}"
@@ -87,7 +88,6 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$RES/runtime"
 swiftc -O -target "arm64-apple-macos$MIN_OS" -F "$SPARKLE" -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
   app/*.swift -o "$APP/Contents/MacOS/Vahti"
 # Sparkle, for updates (app/Updater.swift); Vahti isn't sandboxed, so without its XPC services.
-FW="$APP/Contents/Frameworks/Sparkle.framework"
 ditto "$SPARKLE/Sparkle.framework" "$FW"
 rm -rf "$FW/XPCServices" "$FW/Versions/B/XPCServices"
 if xcrun -sdk macosx -f "${METAL:-metal}" >/dev/null 2>&1; then
