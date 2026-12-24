@@ -3,6 +3,7 @@ import { sourceJob } from './mcp-sources.mjs'
 import { collect as collectMcp } from '../collectors/mcp.mjs'
 import { readSecret, verifier, signResponse, openBody, mac } from './http-auth.mjs'
 import { capturePolicy } from './app-permissions.mjs'
+import { keepsClipboard } from './apps.mjs'
 import { readScope, localAuthorization } from './authorization.mjs'
 import { modelSettings, testModelSettings, saveModelSettings } from './model-settings.mjs'
 import { callbackContext } from './callback-context.mjs'
@@ -54,7 +55,8 @@ export const eyes = { at: 0, accessibility: false, front: '' }
 
 export function ingest(db, body) {
   Object.assign(eyes, { at: now(), ...(body.status || {}) })
-  const items = (body.items || []).filter((i) => EYES_SOURCES.has(i.source) && !isOff(i.source) && typeof i.text === 'string').map((i) => {
+  const items = (body.items || []).filter((i) => EYES_SOURCES.has(i.source) && !isOff(i.source) && typeof i.text === 'string'
+    && (i.source !== 'clipboard' || keepsClipboard(db, i.meta?.app, i.thread))).map((i) => {
     const { text, found } = redact(i.text)
     const ts = Number(i.ts) || now()
     const thread = String(i.thread || '').slice(0, 200)

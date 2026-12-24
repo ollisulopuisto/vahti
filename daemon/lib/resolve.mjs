@@ -430,15 +430,16 @@ export async function resolvePending(db, limit = 4, { answered = false, now: ask
   return { resolved, checked: open.length }
 }
 
-// Things you asked others for: done when a later message in that chat shows they delivered.
+// Things you asked others for: when a later message in that chat reads as if they delivered, the line says so. It stays on
+// the list for you to settle, since a model read that message and anyone in the chat could have written it.
 const WAIT = `${N} asked someone to do something. You see the request and the messages after it in the same chat, and what GitHub says about links in them. done is true only if a later message shows the person did it, sent it, answered it, or that it's no longer needed. "ok", "will do" or "sutra" is not done. Reply with only JSON: {"done": true or false, "line": number of the line that shows it or 0, "why": "at most 12 words"}`
 
 export async function resolveWaiting(db, limit = 3) {
   const checked = new Map(db.prepare('select item_id, checked_at from tags where checked_at is not null').all().map((r) => [r.item_id, r.checked_at]))
-  const open = waiting(db).filter((w) => w.ts < now() - 1800 && (checked.get(w.id) || 0) < now() - RECHECK).slice(0, limit)
+  const open = waiting(db).filter((w) => !w.reason && w.ts < now() - 1800 && (checked.get(w.id) || 0) < now() - RECHECK).slice(0, limit)
   if (!open.length || !(await ollamaUp())) return {}
   const mark = db.prepare('update tags set checked_at = ? where item_id = ?')
-  const done = db.prepare(`insert into task_state (item_id, status, changed_at, reason, url) values (?, 'handled', ?, ?, ?)
+  const done = db.prepare(`insert into task_state (item_id, status, changed_at, reason, url) values (?, 'looks_done', ?, ?, ?)
     on conflict(item_id) do nothing`)
   let resolved = 0
   for (const w of open) {
@@ -451,8 +452,7 @@ export async function resolveWaiting(db, limit = 3) {
       const v = await ask(WAIT, user).catch(() => null)
       const proof = v?.done === true ? lines[Number(v.line) - 1] : null
       if (proof) {
-        done.run(w.id, now(), `Looks done: ${proof.line.replace(/^\[([^\]]+)\]\s*/, '$1: ')}`.slice(0, 300), proof.url || null)
-        resolved++
+        resolved += Number(done.run(w.id, now(), `Looks done: ${proof.line.replace(/^\[([^\]]+)\]\s*/, '$1: ')}`.slice(0, 300), proof.url || null).changes)
       }
     }
     mark.run(now(), w.id)

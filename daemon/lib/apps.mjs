@@ -7,7 +7,7 @@ import { existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { dataDir, home } from './config.mjs'
 import { now } from './db.mjs'
-import { ask } from './second.mjs'
+import { ask, installed } from './second.mjs'
 
 const DIRS = ['/Applications', '/Applications/Utilities', '/Applications/Setapp', resolve(home, 'Applications'), '/System/Applications', '/System/Applications/Utilities']
 
@@ -118,6 +118,7 @@ export async function discover(db) {
   }
   for (const a of found) save.run(a.bundle, a.name, a.path, a.category, a.kind || null, a.confidence ?? null, a.electron ? 1 : 0, a.kind ? route(a.kind, a.bundle, a.confidence) : null, now())
   writeLists(db)
+  unlisted.clear()
   return { apps: found.length, classified: toAsk.filter((a) => a.kind).length, waiting: toAsk.filter((a) => !a.kind).length }
 }
 
@@ -125,7 +126,28 @@ export async function discover(db) {
 export function writeLists(db) {
   const rows = db.prepare('select bundle, kind, route from apps').all()
   writeFileSync(resolve(dataDir, 'screen-apps.json'), JSON.stringify(rows.filter((r) => r.route === 'notifications+screen' && permitsItem({ source: 'screen', meta: { app: r.bundle } })).map((r) => r.bundle)))
-  writeFileSync(resolve(dataDir, 'quiet-apps.json'), JSON.stringify(rows.filter((r) => r.route === 'never').map((r) => r.bundle)))
+  writeFileSync(resolve(dataDir, 'quiet-apps.json'), JSON.stringify(quietOf(rows).map((r) => r.bundle)))
+}
+
+// Never read: a banking, password or health app, and one d1 has yet to say what it is.
+export function quietOf(rows, answers = installed) {
+  const asking = rows.some((r) => !r.kind) && answers()
+  return rows.filter((r) => r.route === 'never' || (!r.kind && asking))
+}
+
+// The app reads its lists once a minute and the lists follow a daily scan, so an app installed since then is on none of
+// them. What was copied in it is checked once more as it arrives, and an app not seen before has the scan run soon.
+const unlisted = new Set(), looked = new Set()
+export const newApps = () => unlisted.size > 0
+export function keepsClipboard(db, bundle, name) {
+  if (privateKind({ bundle: String(bundle || ''), name: String(name || '') })) return false
+  let row
+  // Before the first scan nothing is known about any app, so nothing copied is kept.
+  try { row = db.prepare('select kind, route from apps where bundle = ?').get(String(bundle || '')) } catch { return false }
+  if (row) return !quietOf([row]).length
+  // macOS's own apps outside the scanned folders (Finder) are no news.
+  if (bundle && !/^com\.apple\./.test(bundle) && !looked.has(bundle)) { looked.add(bundle); unlisted.add(bundle) }
+  return true
 }
 
 export const appKinds = (db) => {

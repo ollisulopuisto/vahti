@@ -7,6 +7,7 @@ import { modelFetch } from './model-provider.mjs'
 // using the latest stated time. Read older chats once, then process new arrivals.
 import { config } from './config.mjs'
 import { resolveDue } from './dates.mjs'
+import { EVIDENCE_RULE, untrustedBlock } from './evidence-trust.mjs'
 import { now } from './db.mjs'
 import { RELATIVE, WEEKDAYS } from './lang.mjs'
 import { offClause } from './settings.mjs'
@@ -97,7 +98,7 @@ export async function read(db, item) {
   const res = await modelFetch('/api/chat', {
     method: 'POST', signal: AbortSignal.timeout(120000),
     body: JSON.stringify({ model: config.model, stream: false, think: false, keep_alive: config.keepAlive, options: { temperature: 0, num_ctx: 4096, num_predict: 100 },
-      messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt(db, item) }] }),
+      messages: [{ role: 'system', content: `${SYSTEM}\n${EVIDENCE_RULE}` }, { role: 'user', content: untrustedBlock({ evidence: prompt(db, item) }) }] }),
   })
   if (!res.ok) throw Error(`model ${res.status}`)
   const raw = (await res.json()).message?.content || ''

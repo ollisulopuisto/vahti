@@ -71,6 +71,9 @@ TARBALL="$CACHE/$FILE"
 echo "$SUM  $TARBALL" | shasum -a 256 -c - >/dev/null || { rm -f "$TARBALL"; die "Node download failed its checksum"; }
 NODE_DIR="$CACHE/${FILE%.tar.xz}"
 [[ -x "$NODE_DIR/bin/node" ]] || tar -xJf "$TARBALL" -C "$CACHE"
+# The checksum comes from the same server as the download, so it only shows the file arrived whole. Who made it is in the
+# signature: Node.js Foundation's own, checked before anything here runs it.
+codesign --verify --strict -R '=anchor apple generic and certificate leaf[subject.OU] = "HX7739G8FX"' "$NODE_DIR/bin/node" || die "Node isn't signed by the Node.js Foundation"
 echo "Node $NODE_VERSION"
 # The daemon's tests on exactly the Node that ships.
 # On failure, only the names of failing tests are shown, never their output.

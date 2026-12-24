@@ -14,7 +14,7 @@ import { install, loaded, logPath, uninstall } from '../lib/agent.mjs'
 import { collectAll, collectInChild } from '../lib/collect.mjs'
 import { config, dataDir, home, tokenPath } from '../lib/config.mjs'
 import { cursor, open, setCursor } from '../lib/db.mjs'
-import { discover } from '../lib/apps.mjs'
+import { discover, newApps } from '../lib/apps.mjs'
 import { purgeAdult } from '../lib/privacy.mjs'
 import { warm as warmHandoffs } from '../lib/handoff.mjs'
 import { build as buildProfile, due as profileDue, isBuilding as profileBuilding } from '../lib/profile.mjs'
@@ -143,8 +143,9 @@ async function run() {
   background(readPlans, { report, retry: true })
   for (;;) {
     try {
-    // What each installed app is for: daily, and every 10 minutes while some still wait for d1.
-    if (Date.now() > nextDiscover) {
+    // What each installed app is for: daily, when one shows up that wasn't there, and every 10 minutes while some still
+    // wait for d1.
+    if (Date.now() > nextDiscover || newApps()) {
       const d = await discover(db).catch((e) => ({ error: errorRecord('BACKGROUND_FAILED') }))
       console.log(stamp(), 'apps', JSON.stringify(d))
       nextDiscover = Date.now() + (d.waiting || d.error ? 10 * 60_000 : 24 * 3600_000)

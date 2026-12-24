@@ -141,6 +141,8 @@ struct Waiting: Codable, Identifiable, Hashable {
   let text: String?
   let who: String
   let what: String
+  // Why Vahti thinks it has arrived; nil while it still waits.
+  let reason: String?
 }
 
 // The chat around a card, which messages it was read from, and what happened after it.

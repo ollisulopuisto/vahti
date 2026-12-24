@@ -7,7 +7,13 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 
 ## [Unreleased]
 
+### Changed
+- What you asked others for no longer disappears from Waiting on others because the model read an answer in the chat. The line stays, says why it looks done, and you answer Got it or Not yet.
+
 ### Fixed
+- Text from chats, calendar invitations, commits and AI sessions is marked as data, not instructions, in every question to a model: also when Vahti drafts your profile, looks for plans, writes a heads-up, picks the session a card belongs to, or has Claude double-check a card.
+- What you copy in a password manager or a banking app you installed today is left out at once, not after the next daily look at your apps.
+- The second opinion model runs only with the exact code it was tested with. If a file differs, Setup offers the download again.
 - The model's Python and other programs Vahti starts but doesn't ship, such as claude, codex and gh, no longer get Vahti's own macOS permissions, Full Disk Access included.
 
 ## [0.7.41] - 2026-12-24

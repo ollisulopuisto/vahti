@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto'
 import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { config, dataDir, mlxReady, tmpDir, usesMlx } from './config.mjs'
+import { changedCode } from './second.mjs'
 
 // Run semantic search in a separate process and socket so background tagging cannot block it.
 export const MLX = { python: resolve(dataDir, 'llm/bin/python'), model: resolve(dataDir, 'models/qwen3.5-9b-4bit'), socket: sockets.llm, searchSocket: sockets.embed }
@@ -174,8 +175,11 @@ export async function installSecond() {
     await runtimeCommand(py, ['-I', '-E', '-m', 'ensurepip', '--default-pip'])
     await runtimeCommand(py, ['-I', '-E', '-m', 'pip', 'install', '--disable-pip-version-check', '--no-input', '--only-binary', ':all:', '--require-hashes', '-r', D1_REQUIREMENTS])
     installing.phase = 'second'
+    // The download keeps files it already has, so any that changed go first.
+    for (const file of changedCode(D1.model)) rmSync(resolve(D1.model, file), { force: true })
     await runtimeCommand(py, ['-I', '-E', '-c', `from huggingface_hub import snapshot_download; snapshot_download(${JSON.stringify(D1.repo)}, revision=${JSON.stringify(D1.revision)}, local_dir=${JSON.stringify(D1.model)})`],
       { env: { HF_HUB_DISABLE_TELEMETRY: '1', HF_HUB_DISABLE_PROGRESS_BARS: '1' } })
+    if (changedCode(D1.model).length) throw failure('RUNTIME_INSTALL_FAILED')
     installing.phase = null
     log('second opinion installed')
   } catch (e) {

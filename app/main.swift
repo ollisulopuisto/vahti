@@ -750,10 +750,13 @@ if daemon {
   MainActor.assumeIsolated { viewer.installMenu() }
   DistributedNotificationCenter.default().addObserver(forName: .init("to.sulopuis.vahti.show"), object: nil, queue: .main) { note in
     let page = note.object as? String ?? "/"
-    // "companion" opens the orb's panel, so a script can show it without a keystroke; "peek:/" and "unpeek" show the
-    // window behind everything for a screenshot and put it away.
     MainActor.assumeIsolated {
-      if page == "companion" { companion?.toggleChat() }
+      // Any program can send this. In a downloaded Vahti it does what opening Vahti does and nothing else: show the
+      // timeline or Setup, in front, where you see it.
+      if bundled { viewer.show(page == "/setup" ? page : "/") }
+      // For scripts beside a development build: "companion" opens the orb's panel without a keystroke; "peek:/" and
+      // "unpeek" show the window behind everything for a screenshot and put it away.
+      else if page == "companion" { companion?.toggleChat() }
       else if page == "nudge" { companion?.nudgeNow() }
       // "hover:on" and "hover:off" act as if the pointer came onto the island and left, for measuring its animation.
       else if page.hasPrefix("hover:") { companion?.pretendHover(page == "hover:on") }

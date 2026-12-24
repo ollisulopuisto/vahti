@@ -7,10 +7,13 @@ import { config } from './config.mjs'
 import { nearest } from './meaning.mjs'
 import { planInfo } from './plans.mjs'
 import { now } from './db.mjs'
+import { EVIDENCE_RULE, untrustedBlock } from './evidence-trust.mjs'
 import { announced, birthday, brief } from './tasks.mjs'
 import { ollamaUp } from './tagger.mjs'
 
 const N = config.me
+// An invitation's title is someone else's words. In an instruction it stays one quoted string, whatever it contains.
+const quoted = (s) => JSON.stringify(String(s))
 // The owner’s other languages, without their parenthetical descriptions.
 const OTHER = (config.languages || []).map((l) => String(l).split(' (')[0].trim()).filter((l) => l && l !== 'English')
 // Select events that need preparation; omit routine work blocks and recurring reminders.
@@ -18,18 +21,18 @@ const ASK = `${N} has this on his calendar or to-do list for an upcoming day. De
 
 // Add one grounded line of context: why, where, with whom or what to bring. Leave it empty
 // when no related message supports an explanation.
-const CONTEXT = (label, text, about) => `${N} has "${label}" coming up (on his calendar as "${text}")${about.length ? `, most likely to do with ${about.join(', ')}` : ''}. Below are recent messages that may or may not be about it. Write one short line of context to him, as "you" (never by his name: his own messages are what you said or asked), at most 14 words, in everyday British English: why, where, with whom, or what to bring or have ready. Leave out dates and times; the card already shows when. Use only what the messages say and only names that appear in them; never guess. Keep who did what exactly as the messages have it: someone who reminds, asks or recommends is not the one selling or doing it. If none of the messages is about this, the line is "". Reply with only JSON: {"context": "..."}`
+const CONTEXT = (label, text, about) => `${N} has ${quoted(label)} coming up (on his calendar as ${quoted(text)})${about.length ? `, most likely to do with ${about.join(', ')}` : ''}. Below are recent messages that may or may not be about it. Write one short line of context to him, as "you" (never by his name: his own messages are what you said or asked), at most 14 words, in everyday British English: why, where, with whom, or what to bring or have ready. Leave out dates and times; the card already shows when. Use only what the messages say and only names that appear in them; never guess. Keep who did what exactly as the messages have it: someone who reminds, asks or recommends is not the one selling or doing it. If none of the messages is about this, the line is "". Reply with only JSON: {"context": "..."}`
 
 // A second, narrow question before a line is kept: is it about this at all? Asked on its own the model answers it
 // reliably (16 of 16 made-up pairs); as one clause among the writing rules above it let a line through that named a
 // stranger and another errand, because a message that shared a word with the label was in the list.
-export const OTHER_MATTER = (label, text, line) => `${N} has "${label}" coming up (noted as "${text}"). This line of context was written for it: "${line}". Decide whether the line is clearly about a different matter: another bill, another errand, another project, other people's business. A line that could be useful preparation for "${label}" (what to bring, who it is with, where, why) is not a different matter. Reply with only JSON: {"other": true or false}`
+export const OTHER_MATTER = (label, text, line) => `${N} has ${quoted(label)} coming up (noted as ${quoted(text)}). This line of context was written for it: ${quoted(line)}. Decide whether the line is clearly about a different matter: another bill, another errand, another project, other people's business. A line that could be useful preparation for ${quoted(label)} (what to bring, who it is with, where, why) is not a different matter. Reply with only JSON: {"other": true or false}`
 
 async function ask(system, user) {
   const res = await modelFetch('/api/chat', {
     method: 'POST', signal: AbortSignal.timeout(60000),
     body: JSON.stringify({ model: config.model, stream: false, think: false, keep_alive: config.keepAlive, options: { temperature: 0 },
-      messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+      messages: [{ role: 'system', content: `${system}\n${EVIDENCE_RULE}` }, { role: 'user', content: untrustedBlock({ evidence: user }) }] }),
   }).catch(() => null)
   if (!res?.ok) return null
   const raw = (await res.json()).message.content
@@ -62,7 +65,7 @@ export function stale(db, b = brief(db)) {
 const SOURCES = ['solmu', 'whatsapp', 'imessage', 'mail', 'notifications', 'discord', 'ai']
 // Search in two steps: identify the event’s likely subject, then translate those terms into
 // stems for each configured language.
-const WORDS = (label, text) => `${N} has "${label}" coming up (on his calendar as "${text}"). List 2 to 5 English words people would use in chats about it beforehand: the thing itself and what it is most likely for (a pottery class may need clay or tools; a rehearsal may need an instrument or sheet music). Single lowercase words. Reply with only JSON: {"words": ["..."]}`
+const WORDS = (label, text) => `${N} has ${quoted(label)} coming up (on his calendar as ${quoted(text)}). List 2 to 5 English words people would use in chats about it beforehand: the thing itself and what it is most likely for (a pottery class may need clay or tools; a rehearsal may need an instrument or sheet music). Single lowercase words. Reply with only JSON: {"words": ["..."]}`
 const STEMS = (lang, words) => `Give these words in ${lang} as people write them in casual chats, each as the short stem that matches all its forms (in Croatian "slik" matches slike, sliku, slikama). One stem per word, lowercase. Words: ${words.join(', ')}. Reply with only JSON: {"words": ["..."]}`
 
 export async function searchWords(label, text) {
