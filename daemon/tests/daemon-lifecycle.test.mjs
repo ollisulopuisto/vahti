@@ -79,7 +79,8 @@ console.log('alive')`
 
 for (const ending of ['daemon-kill', 'worker-exit']) test(`guard cleans a reparented new-session grandchild after ${ending}`, async t => {
   const pidFile = join(dir, `orphan-${ending}`), worker = join(dir, `orphan-worker-${ending}.mjs`), parent = join(dir, `orphan-parent-${ending}.mjs`)
-  const orphan = `require('node:fs').writeFileSync(${JSON.stringify(pidFile)},String(process.pid));process.on('SIGTERM',()=>{});setInterval(()=>{},1000)`
+  // Renamed into place, so whoever sees the file sees the whole number in it.
+  const orphan = `const fs=require('node:fs');fs.writeFileSync(${JSON.stringify(`${pidFile}.part`)},String(process.pid));fs.renameSync(${JSON.stringify(`${pidFile}.part`)},${JSON.stringify(pidFile)});process.on('SIGTERM',()=>{});setInterval(()=>{},1000)`
   const intermediate = `const c=require('node:child_process').spawn(process.execPath,['-e',${JSON.stringify(orphan)}],{detached:true,stdio:'ignore'});c.unref()`
   writeFileSync(worker, `import {spawn} from 'node:child_process';import {existsSync,readFileSync} from 'node:fs'
 const c=spawn(process.execPath,['-e',${JSON.stringify(intermediate)}],{detached:true,stdio:'ignore'});c.unref()
@@ -95,6 +96,7 @@ const child=managedSpawn(process.execPath,[${JSON.stringify(worker)}]);child.std
     const timer = setTimeout(() => reject(Error('orphan fixture did not start')), 15000)
     owner.stdout.once('data', data => { clearTimeout(timer); resolve(Number(String(data).trim())) })
   })
+  assert.ok(pid > 1, 'a real process: 0 means this test itself, which is always alive')
   assert.ok(alive(pid))
   if (ending === 'daemon-kill') owner.kill('SIGKILL')
   for (let i = 0; i < 400 && alive(pid); i++) await pause(25)
