@@ -158,6 +158,9 @@ npm --prefix daemon test
 python3 -m unittest discover -s scripts/tests -v
 ```
 
+The daemon tests run on Linux too, in any language and timezone; the few that compile
+Swift are skipped there and run on a Mac.
+
 Native tests in `tests/manual/` need macOS: they exercise disposable keychains and
 the non-Metal orb drawing. Linux/synthetic checks do not establish macOS UI,
 permission or live-account acceptance. Use invented data in tests and bug reports.

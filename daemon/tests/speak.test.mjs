@@ -6,8 +6,10 @@ import { once } from 'node:events'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { macTools } from './mac-tools.mjs'
 
 test('speech pipes option-looking answers as text and cannot read an input file', async t => {
+  macTools(t)
   const dir = mkdtempSync(join(tmpdir(), 'vahti-speech-test-'))
   process.env.VAHTI_DATA_DIR = dir
   t.after(() => rmSync(dir, { recursive: true, force: true }))

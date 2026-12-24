@@ -1,3 +1,4 @@
+import './owner.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { redact, redactLines } from '../lib/redact.mjs'
@@ -86,6 +87,9 @@ test('"kod" meaning "at" and money amounts stay', () => {
 
 test('only card numbers that pass Luhn are masked', () => {
   assert.equal(redact('kartica ' + ['4111', '1111', '1111', '1111'].join(' ')).text, 'kartica [CARD]')
+  for (const real of ['5500' + '0'.repeat(11) + '4', '3782' + '822463' + '10005']) assert.equal(redact('kartica ' + real).text, 'kartica [CARD]')
+  // As long as a card number, one digit off.
+  for (const other of [['4111', '1111', '1111', '1112'].join(' '), '5500' + '0'.repeat(11) + '5']) assert.equal(redact('ticket ' + other).text, 'ticket ' + other)
   assert.equal(redact('ticket 888888888888888888888888').text, 'ticket 888888888888888888888888')
 })
 

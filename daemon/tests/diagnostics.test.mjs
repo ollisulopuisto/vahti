@@ -30,8 +30,10 @@ const steps = [{ id: 'fda', status: 'todo', detail: 'Nika Example, your Full Dis
 
 test('the report holds nothing personal', async () => {
   const report = await diagnostics(db, { steps })
-  for (const secret of ['Nika', 'Example', 'booking', '5862', 'Example Lane', 'Secret Project', 'example.com', 'token', ['', 'home', 'fixture'].join('/'), '@', 'Example Finance', 'Account', 'Sam'])
+  for (const secret of ['Nika', 'nika', 'Example', 'booking', '5862', 'Example Lane', 'Secret Project', 'example.com', 'token', ['', 'home', 'fixture'].join('/'), 'Example Finance', 'Account', 'Sam'])
     assert.ok(!report.includes(secret), `"${secret}" got into the report`)
+  // An address, not any @: some chips have one in their name ("… CPU @ 2.30GHz").
+  assert.doesNotMatch(report, /\S@\S/)
 })
 
 test('what it does hold: steps, sources, and trouble by kind', async () => {

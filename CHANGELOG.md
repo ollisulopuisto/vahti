@@ -10,6 +10,9 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 ### Changed
 - Cards Vahti thinks are already done or no longer needed sit under Probably done, with why, in the panel and on the Brief page. They no longer count as waiting on you in the menu bar, the island, the morning and evening brief or the spoken one. The answers read Yes, done and Take it off instead of Confirm. Ported from Kier 0.7.15, which moved them in the panel only.
 
+### Fixed
+- A date that does not exist, such as "31.2." or "32.10.", no longer turns into another day (the 3rd of March, or today).
+
 ## [0.7.40] - 2026-12-23
 
 ### Added

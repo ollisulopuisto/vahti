@@ -1,3 +1,4 @@
+import './owner.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -33,4 +34,25 @@ test('status cannot run clean/process filters, hooks or inherited Git configurat
 
 test('invalid repository inspection rejects instead of reporting clean', async () => {
   await assert.rejects(inspectGit('/does-not-exist', ['status', '--porcelain']))
+})
+
+test('a SHA-256 repository is read too', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'vahti-git-test-')); t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const git = (...args) => execFileSync('/usr/bin/git', ['-C', dir, ...args], { stdio: 'pipe', encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: dir, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' } })
+  git('init', '--object-format=sha256'); writeFileSync(join(dir, 'a.txt'), 'before\n')
+  git('add', '.'); git('-c', 'user.name=Sam', '-c', 'user.email=sam@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Fixture')
+  assert.equal((await inspectGit(dir, ['log', '-1', '--format=%H'])).trim(), git('rev-parse', 'HEAD').trim())
+})
+
+test('only what really changed is reported, and a repository with no commits yet is not an error', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'vahti-git-test-')); t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const git = (...args) => execFileSync('/usr/bin/git', ['-C', dir, ...args], { stdio: 'ignore', env: { PATH: '/usr/bin:/bin', HOME: dir, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' } })
+  const status = () => inspectGit(dir, ['status', '--porcelain', '--untracked-files=no'])
+  git('init')
+  assert.equal(await status(), '')
+  for (const f of ['same.txt', 'edited.txt']) writeFileSync(join(dir, f), 'before\n')
+  git('add', '.'); git('-c', 'user.name=Sam', '-c', 'user.email=sam@example.test', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Fixture')
+  assert.equal(await status(), '')
+  writeFileSync(join(dir, 'edited.txt'), 'after, longer\n')
+  assert.equal((await status()).trimEnd(), ' M edited.txt')
 })

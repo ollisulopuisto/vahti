@@ -77,3 +77,17 @@ test('an impostor TCP listener receives neither health credentials nor private p
   assert.equal(await decide([{ text: 'PRIVATE_MARKER' }]), null)
   assert.equal(received, 0)
 })
+
+test('a redirect from a sidecar is refused, never followed', async t => {
+  const { createServer } = await import('node:http')
+  const { sidecarFetch, sockets } = await import('../lib/sidecar-client.mjs')
+  let calls = 0
+  rmSync(sockets.decision, { force: true })
+  const server = createServer((req, res) => { calls++; if (req.url === '/ok') return res.end('fine'); res.writeHead(307, { location: '/ok' }); res.end() })
+  await new Promise(done => server.listen(sockets.decision, done))
+  t.after(() => server.close())
+  chmodSync(sockets.decision, 0o600)
+  assert.equal(await (await sidecarFetch('decision', '/ok')).text(), 'fine')
+  await assert.rejects(sidecarFetch('decision', '/moved'), /SIDECAR_REDIRECT/)
+  assert.equal(calls, 2)
+})

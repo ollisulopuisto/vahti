@@ -7,6 +7,7 @@ import { PassThrough } from 'node:stream'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { macTools } from './mac-tools.mjs'
 import { managedSpawn } from '../lib/child-process.mjs'
 const dir = mkdtempSync(join(tmpdir(), 'vahti-speech-cancel-'))
 process.env.VAHTI_DATA_DIR = dir
@@ -38,6 +39,7 @@ test('worker self-termination is propagated to its caller', async t => {
   assert.deepEqual(await once(guard, 'exit'), [null, 'SIGTERM'])
 })
 test('stopped and superseded renders never play or fall back, even after a late successful exit', async t => {
+  macTools(t)
   const { say, stop } = await import('../lib/speak.mjs')
   const spawned = []
   t.mock.method(child, 'spawn', (command, args) => {
@@ -66,6 +68,7 @@ test('stopped and superseded renders never play or fall back, even after a late 
 })
 
 async function audioFixture(t) {
+  macTools(t)
   const speech = await import('../lib/speak.mjs')
   const spawned = []
   t.mock.method(child, 'spawn', (command, args) => {

@@ -33,7 +33,11 @@ const addDays = (y, m, d, n) => iso(y, m, d + n)
 
 function explicitDate(w, [y, m], months) {
   let hit = w.match(/\b(\d{1,2})\.\s?(\d{1,2})\.(?:\s?(\d{4}))?/)
-  if (hit) return pick(Number(hit[3]) || null, Number(hit[2]), Number(hit[1]), y, m)
+  if (hit) {
+    const day = pick(Number(hit[3]) || null, Number(hit[2]), Number(hit[1]), y, m)
+    // "u 15.13." at the end of a sentence is a clock time, not a day in a 13th month.
+    return !day && !hit[3] && CLOCK.test(hit[0]) ? null : day
+  }
   hit = w.match(/\b(\d{1,2})\.?\s*([a-z]{3})[a-z]*\b/)
   if (hit && months[hit[2]]) return pick(null, months[hit[2]], Number(hit[1]), y, m)
   hit = w.match(/\b([a-z]{3})[a-z]*\s+(\d{1,2})\b/)
@@ -41,10 +45,15 @@ function explicitDate(w, [y, m], months) {
   return null
 }
 
+const CLOCK = /\b(?:(?:[01]?\d|2[0-3])(?:[:.][0-5]\d|h)|24(?:[:.]00|h))\b/
+
+// '' when there is no such day.
 function pick(year, month, day, y, m) {
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null
+  if (month < 1 || month > 12 || day < 1 || day > 31) return ''
   // "15.1." written in December means next January.
   if (!year) year = month < m - 6 ? y + 1 : y
+  // "31.2." is a slip, not the 3rd of March.
+  if (day > new Date(Date.UTC(year, month, 0)).getUTCDate()) return ''
   return iso(year, month, day)
 }
 
@@ -55,7 +64,8 @@ export function resolveDue(whenWords, modelDue, sentTs, text = '', { weekdays = 
   if (!w || !plain(text).includes(w)) return ''
   const [y, m, d] = localDate(sentTs)
   const explicit = explicitDate(w, [y, m], months)
-  if (explicit) return explicit
+  // A day that doesn't exist stays no date: neither the other words nor the model gets to guess another one.
+  if (explicit !== null) return explicit
   for (const [offset, words] of relative) if (words.some((x) => w.includes(x))) return addDays(y, m, d, offset)
   if (monthEnd.test(w)) return iso(y, m + 1, 0)
   const tokens = w.split(/[^a-z]+/)
@@ -67,6 +77,6 @@ export function resolveDue(whenWords, modelDue, sentTs, text = '', { weekdays = 
     }
   }
   // A bare clock time ("u 22:30", "u 9h") means the same day.
-  if (/\b\d{1,2}([:.]\d{2}|h)\b/.test(w)) return addDays(y, m, d, 0)
+  if (CLOCK.test(w)) return addDays(y, m, d, 0)
   return /^\d{4}-\d{2}-\d{2}$/.test(modelDue || '') ? modelDue : ''
 }

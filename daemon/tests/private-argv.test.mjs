@@ -7,6 +7,7 @@ import { PassThrough } from 'node:stream'
 import { mkdtempSync, writeFileSync, readFileSync, statSync, existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { macTools } from './mac-tools.mjs'
 const dir = mkdtempSync(join(tmpdir(), 'vahti-argv-fixture-'))
 process.env.VAHTI_DATA_DIR = dir
 writeFileSync(join(dir, 'config.json'), JSON.stringify({ me: 'Sam', fullName: 'Sam' }))
@@ -16,6 +17,8 @@ const { render } = await import('../lib/speak.mjs')
 const { notify } = await import('../lib/notify.mjs')
 const { launchHandoff } = await import('../lib/handoff.mjs')
 after(() => rmSync(dir, { recursive: true, force: true }))
+// The script asks for zsh, which every Mac has; it uses nothing bash doesn't know.
+const shell = process.platform === 'darwin' || existsSync('/bin/zsh') ? '/bin/zsh' : '/bin/bash'
 const content = 'SYNTHETIC_PRIVATE_CONTENT Nika sent the fixture notes.'
 function mockSpawn(t, output = '') {
   const calls = []
@@ -58,16 +61,19 @@ test('TTS consumes spoken text on stdin', t => {
   assert.ok(!JSON.stringify(calls[0].args).includes(content))
 })
 test('notification content is passed as an AppleScript program on stdin', t => {
+  macTools(t)
   let call
   t.mock.method(child, 'execFileSync', (command, args, options) => { call = { command, args, options } })
   syncBuiltinESMExports()
   t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports() })
   notify(`- ${content}`)
+  assert.equal(call.command, '/usr/bin/osascript')
   assert.deepEqual(call.args, ['-'])
   assert.ok(call.options.input.includes(content))
   assert.ok(!JSON.stringify(call.args).includes(content))
 })
 test('interactive handoffs use private files and remove them after mocked CLI success or failure', t => {
+  macTools(t)
   const calls = mockSpawn(t)
   for (const agent of ['claude', 'codex']) for (const branch of [false, true]) for (const code of [0, 1]) {
     const record = join(dir, 'argv.json'), fake = join(dir, 'fake-cli')
@@ -76,9 +82,9 @@ test('interactive handoffs use private files and remove them after mocked CLI su
     assert.equal(statSync(paths.brief).mode & 0o777, 0o600)
     assert.equal(statSync(paths.script).mode & 0o777, 0o700)
     assert.equal(statSync(join(dir, 'tmp')).mode & 0o777, 0o700)
-    assert.ok(!JSON.stringify(calls.at(-1).args).includes(content))
+    assert.deepEqual([calls.at(-1).command, ...calls.at(-1).args], ['/usr/bin/open', paths.script])
     assert.ok(!readFileSync(paths.script, 'utf8').includes(content))
-    try { child.execFileSync('/bin/zsh', [paths.script], { stdio: 'pipe' }); assert.equal(code, 0) }
+    try { child.execFileSync(shell, [paths.script], { stdio: 'pipe' }); assert.equal(code, 0) }
     catch (e) { assert.equal(e.status, code); assert.equal(code, 1) }
     const got = JSON.parse(readFileSync(record, 'utf8'))
     assert.equal(got.brief, content)

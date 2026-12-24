@@ -1,11 +1,7 @@
+import './owner.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-
-process.env.VAHTI_DATA_DIR = mkdtempSync(join(tmpdir(), 'vahti-plans-'))
-const { datesOf, group, parse, shows } = await import('../lib/plans.mjs')
+import { datesOf, group, parse, shows } from '../lib/plans.mjs'
 
 const at = (iso) => Math.floor(Date.parse(`${iso}T10:00:00Z`) / 1000)
 const row = (item_id, sent, what, day, starts = '', ends = '', more = {}) =>

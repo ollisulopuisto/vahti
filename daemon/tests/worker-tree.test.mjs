@@ -1,3 +1,4 @@
+import './owner.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { processRows, descendantRows } from '../lib/worker-tree.mjs'
