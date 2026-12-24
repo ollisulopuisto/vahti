@@ -16,7 +16,8 @@ const { forget } = await import('../lib/privacy.mjs')
 const { modelFixture } = await import('./model-fixture.mjs')
 await modelFixture({ decision: false })
 
-const said = (heading, text) => ({ name: `${heading} , ${text} , 10:00 AM`, heading, when: [], text: [text] })
+// No time of its own, so a message is as old as its capture, whatever the clock and zone say.
+const said = (heading, text) => ({ name: '', heading, when: [], text: [text] })
 let captures = 0
 function capture(db, title, messages, at = now() - 60) {
   addItems(db, [{ id: `screen:${++captures}`, source: 'screen', thread: `Discord:${title} - Discord`, sender: 'Discord', fromMe: false, ts: at, text: '', meta: { app: 'com.hnc.Discord', messages } }])
