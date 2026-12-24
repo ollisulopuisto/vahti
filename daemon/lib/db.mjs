@@ -131,7 +131,6 @@ export function open(path = dbPath, { readOnly = false } = {}) {
   db.exec('create index if not exists items_source_id on items(source, source_id)')
   repairText(db)
   repairMailProvenance(db)
-  keepScreenReplies(db)
   repairCompletionProvenance(db)
   repairMcpThreads(db)
   repairImportedAuthorship(db)
@@ -296,18 +295,6 @@ function repairMailProvenance(db) {
     for (const table of ['chats', 'chat_archive']) db.exec(`delete from ${table} where key in (${ids})`)
     db.exec(`delete from heads_up where substr(key, 1, instr(key, '@') - 1) in (${ids})`)
     db.exec("delete from items where source = 'mail'; delete from cursors where source like 'mail:%' or source like 'gmail:%'")
-    db.prepare('insert into migrations values (?, ?)').run(version, now())
-    db.exec('commit')
-  } catch (e) { db.exec('rollback'); throw e }
-}
-
-// Chats read off the screen before ownerProof existed keep their standing, so cards those replies closed stay closed.
-function keepScreenReplies(db) {
-  const version = 'screen-owner-proof'
-  if (db.prepare('select 1 from migrations where id = ?').get(version)) return
-  db.exec('begin')
-  try {
-    db.exec("update items set meta = json_set(coalesce(meta, '{}'), '$.ownerProof', json('true')) where source in ('discord', 'chat') and from_me = 1 and json_valid(coalesce(meta, '{}'))")
     db.prepare('insert into migrations values (?, ?)').run(version, now())
     db.exec('commit')
   } catch (e) { db.exec('rollback'); throw e }
