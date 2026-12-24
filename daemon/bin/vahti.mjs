@@ -34,7 +34,7 @@ import { CHROMIUM } from '../collectors/browser.mjs'
 import { serve } from '../lib/server.mjs'
 import { fullDiskAccess, steps } from '../lib/setup.mjs'
 import { quietElsewhere, excludeSenderPromises, excludeUnaddressedGroups, excludeReminderNotices, tagPending } from '../lib/tagger.mjs'
-import { brief, briefMoment, briefText, moments, today } from '../lib/tasks.mjs'
+import { brief, briefMoment, briefText, moments, today, keepNamedReplies } from '../lib/tasks.mjs'
 
 import { errorRecord } from '../lib/errors.mjs'
 // Model work waits while the Mac is short of memory (memory.mjs).
@@ -108,6 +108,7 @@ async function run() {
   await sweepSpeechFiles()
   // Reminders already have a direct source; their alerts must never create another task.
   excludeReminderNotices(db)
+  keepNamedReplies(db)
   // Set the forward-only callback boundary before backfill or the brief becomes visible.
   syncCallbacks(db)
   // Started by Vahti.app: when macOS quits the app (as it does after a permission change) this process is left

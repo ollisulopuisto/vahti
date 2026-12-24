@@ -40,6 +40,14 @@ const DATABASE = new Set(['net.whatsapp.WhatsApp', 'com.apple.MobileSMS', 'com.a
 // read as a feed and only take their notifications.
 const CHAT_APPS = new Set(['com.tencent.xinWeChat', 'ru.keepcoder.Telegram', 'org.whispersystems.signal-desktop', 'com.viber.osx',
   'com.facebook.archon.developerID', 'com.tinyspeck.slackmacgap', 'com.microsoft.teams2', 'com.hnc.Discord'])
+// Developers file password managers and banks under "utilities" or "productivity", so these go by what they are called,
+// before any declared category or earlier guess.
+const PRIVATE = [
+  ['passwords', /1password|onepassword|bitwarden|keepass|lastpass|dashlane|enpass|nordpass|roboform|keepersecurity|strongbox|proton\W?pass|keychain|authenticator|yubico|\bauthy\b|\bpasswords?\b|\bsalasana/i],
+  ['finance', /bank(?!s?y)|pankki|\bwallet\b|\bpaypal\b|\brevolut\b|\bnordea\b/i],
+]
+export const privateKind = (a) => PRIVATE.find(([, words]) => words.test(a.bundle) || words.test(a.name))?.[0] || null
+
 const NEVER = new Set(['finance', 'passwords', 'health'])
 
 export function scan() {
@@ -88,6 +96,8 @@ export async function discover(db) {
   const toAsk = []
   for (const a of found) {
     if (CHAT_APPS.has(a.bundle)) { a.kind = 'chat'; a.confidence = 1; continue }
+    const secret = privateKind(a)
+    if (secret) { a.kind = secret; a.confidence = 1; continue }
     const prior = known.get(a.bundle)
     if (prior?.kind && prior.confidence != null) { a.kind = prior.kind; a.confidence = prior.confidence; continue }
     // A declared category is the developer's own word; social networking still needs d1 (chat or feed?).

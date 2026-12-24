@@ -141,7 +141,7 @@ export function forget(db, { id, source, thread }) {
     }
     db.exec('commit')
     // Gone from the files as well: secure_delete (db.mjs) zeroes the freed pages, the checkpoint empties the WAL, and
-    // what was written out around the vault (briefs, hand-off notes, Codex's answers) goes too.
+    // what was written out around the vault (briefs, hand-off notes, calendar files, Codex's answers) goes too.
     db.exec('pragma wal_checkpoint(TRUNCATE)')
     wipeAround()
     return removed
@@ -154,7 +154,7 @@ export function forget(db, { id, source, thread }) {
 function wipeAround() {
   const sweep = (dir, match) => { try { for (const f of readdirSync(dir)) if (match.test(f)) rmSync(resolve(dir, f), { force: true }) } catch {} }
   sweep(resolve(dataDir, 'briefs'), /\.txt$/)
-  sweep(tmpDir, /^(handoff-|open-|vahti-codex-)/)
+  sweep(tmpDir, /^(handoff-|open-|vahti-codex-|vahti-.*\.ics$)/)
 }
 
 // Clears adult items saved before the filter existed, or before a site joined the list.

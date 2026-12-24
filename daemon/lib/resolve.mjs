@@ -1,5 +1,5 @@
 import { authoredText, matchesCompletedTask } from './completion-evidence.mjs'
-import { evidenceLine, ownerAuthored, evidenceRecord, EVIDENCE_RULE, untrustedBlock, ownerCreated } from './evidence-trust.mjs'
+import { evidenceLine, ownerAuthored, ownerProven, evidenceRecord, EVIDENCE_RULE, untrustedBlock, ownerCreated } from './evidence-trust.mjs'
 import { parseModelJSON } from './errors.mjs'
 import { localAuthorization, readScope } from './authorization.mjs'
 import { callIntent } from './callbacks.mjs'
@@ -185,7 +185,7 @@ const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g,
 const local = (address) => String(address || '').includes('@') ? String(address).split('@')[0].replace(/[._-]+/g, ' ') : ''
 const mailPeople = (m) => { const meta = metaOf(m); const from = Array.isArray(meta.from) ? meta.from : meta.from ? [meta.from] : []
   return [m.sender, ...[...from, ...(meta.to || []), ...(meta.cc || [])].flatMap((a) => typeof a === 'string' ? [a, local(a)] : [a?.name, local(a?.email)])] }
-const mailLine = (m, labels) => ({ kind: 'chat', id: m.id, record: evidenceRecord(m), text: m.text, owner: ownerAuthored(m), ts: m.ts,
+const mailLine = (m, labels) => ({ kind: 'chat', id: m.id, record: evidenceRecord(m), text: m.text, owner: ownerAuthored(m), proven: ownerProven(m), ts: m.ts,
   line: labels ? evidenceLine(m, `[${m.source === 'mail' ? 'email' : m.source}, ${m.thread}, ${clock(m.ts)}] ${String(m.text || '').slice(0, 200)}`)
     : `[${m.source === 'mail' ? 'email' : m.source}, ${m.thread}, ${clock(m.ts)}] ${m.from_me ? N : m.sender}: ${String(m.text || '').replace(/\s+/g, ' ').slice(0, 200)}` })
 
@@ -196,7 +196,7 @@ export function evidence(db, task, auth = localAuthorization(), { evidenceLabels
   const rid = db.prepare('select rowid from items where id = ?').get(task.id)?.rowid ?? Number.MAX_SAFE_INTEGER
   const chat = NO_CHAT.has(task.source) ? [] : db.prepare(`select * from items where source = ? and thread = ?
     and (ts > ? or (ts = ? and rowid > ?)) and ts <= ? order by ts, rowid limit 120`).all(task.source, task.thread, task.ts, task.ts, rid, until).filter(sameConversation(task)).slice(0, 12).map(c => ({ ...c, text: authoredText(c) }))
-    .map((c) => ({ kind: 'chat', record: evidenceRecord(c), text: c.text, owner: ownerAuthored(c), ts: c.ts, line: evidenceLabels ? evidenceLine(c, `[chat, ${clock(c.ts)}] ${String(c.text || '').slice(0, 200)}`) : `[chat, ${clock(c.ts)}] ${c.from_me ? N : c.sender}: ${String(c.text || '').replace(/\s+/g, ' ').slice(0, 200)}` }))
+    .map((c) => ({ kind: 'chat', record: evidenceRecord(c), text: c.text, owner: ownerAuthored(c), proven: ownerProven(c), ts: c.ts, line: evidenceLabels ? evidenceLine(c, `[chat, ${clock(c.ts)}] ${String(c.text || '').slice(0, 200)}`) : `[chat, ${clock(c.ts)}] ${c.from_me ? N : c.sender}: ${String(c.text || '').replace(/\s+/g, ' ').slice(0, 200)}` }))
   // The words of the task and of the chat that led to it: a summary can be wrong, the conversation isn't.
   const before = NO_CHAT.has(task.source) ? [] : contextFor(db, burstOf(db, task).start, BEFORE).map((c) => c.text)
   const want = words(`${task.summary} ${task.text} ${before.join(' ')}`)
@@ -351,7 +351,7 @@ export async function hint(db, task, after = 0) {
 // or a model's claim. Unknown and model-only evidence needs the owner's confirmation.
 export function recordCompletion(db, task, proof, reason, url = null) {
   // Git author text is forgeable. Only existing trusted message paths can authorize completion.
-  const origin = proof?.owner === true && ['chat', 'vahti'].includes(proof.kind) && matchesCompletedTask(task, proof.text, proof.record?.recipients?.to || []) ? 'owner-message' : null
+  const origin = proof?.owner === true && proof.proven !== false && ['chat', 'vahti'].includes(proof.kind) && matchesCompletedTask(task, proof.text, proof.record?.recipients?.to || []) ? 'owner-message' : null
   const status = !ownerCreated(task) && origin ? 'handled' : 'looks_done'
   // A card the owner reopened can close again on new evidence, except a reminder: Reminders is its source of truth, and
   // a reopen not yet sent back there would otherwise be read as "ticked off" on the next sync and close for good.
@@ -389,9 +389,10 @@ export async function resolvePending(db, limit = 4, { answered = false, now: ask
   if (!open.length || !(await ollamaUp())) return {}
   const mark = db.prepare('update tags set checked_at = ? where item_id = ?')
   const setHint = db.prepare('update tags set hint = ?, hint_url = ? where item_id = ?')
+  // A model's word alone never takes a card away: it goes under Probably done, with why, and you answer.
   const dismiss = (task, reason) => db.prepare(`insert into task_state (item_id, status, changed_at, reason)
     values (?, ?, ?, ?) on conflict(item_id) do nothing`)
-    .run(task.id, ownerCreated(task) ? 'looks_unneeded' : 'dismissed', now(), reason)
+    .run(task.id, 'looks_unneeded', now(), reason)
   let resolved = 0
   for (const t of open) {
     // Your own promise to publish something can be checked where you publish it.

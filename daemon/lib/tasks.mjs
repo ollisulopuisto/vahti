@@ -1,11 +1,11 @@
 import { ASK_VERBS, isBirthday } from './lang.mjs'
-import { evidenceLine, ownerCreated } from './evidence-trust.mjs'
+import { evidenceLine, ownerCreated, ownerProven } from './evidence-trust.mjs'
 import { authorization, readScope } from './authorization.mjs'
 import { callIntent, callbackCompletion } from './callbacks.mjs'
 import { config } from './config.mjs'
 import { localDate } from './dates.mjs'
 import { authoredText, ownerCompletion, ownerCompletionClaim } from './completion-evidence.mjs'
-import { now } from './db.mjs'
+import { cursor, now, setCursor } from './db.mjs'
 import { planEvents, plans } from './plans.mjs'
 import { SECOND } from './second.mjs'
 import { actionCard, actionTitle, owner, people, plain, priorityStatement, replyQuestion } from './owner-action.mjs'
@@ -83,6 +83,7 @@ export function markTask(db, id, status, { reason: given } = {}) {
 // Ask know about them, but keeps them off its own lists.
 export const listedElsewhere = (t) => t.source === 'todoist' || t.source === 'opentodo'
 
+const NAMED_REPLY = 'Looks done: a reply under your name in this chat'
 // Every task Vahti knows about, with a state the brief can act on: open, overdue, handled, done or dismissed.
 export function tasks(db, { days = 14, sources, auth = authorization(sources ?? null), stateRevision = false } = {}) {
   db = readScope(db, auth)
@@ -95,7 +96,9 @@ export function tasks(db, { days = 14, sources, auth = authorization(sources ?? 
       or (t.card = 'callback' and (s.status is null or s.status in ('open', 'snoozed', 'looks_done', 'looks_unneeded')))) ${sourceFilter(sources)}
     order by i.ts desc`).all(now() - days * 86400, plusDays(t0, -days), now() - days * 86400)
   // Include later rows from the same minute: some sources provide minute-resolution timestamps.
-  const replied = db.prepare('select ts from items where source = ? and thread = ? and from_me = 1 and (ts > ? or (ts = ? and rowid > ?)) and ts < ? order by ts, rowid limit 1')
+  // A reply known to be yours comes first; one that only carries your name (evidence-trust.mjs) can suggest, not close.
+  const replied = db.prepare(`select ts, source, from_me, meta from items where source = ? and thread = ? and from_me = 1 and (ts > ? or (ts = ? and rowid > ?)) and ts < ?
+    order by source in ('discord', 'chat') and not coalesce(case when json_valid(meta) then json_extract(meta, '$.ownerProof') end, 0), ts, rowid limit 1`)
   const replies = db.prepare('select * from items where source = ? and thread = ? and from_me = 1 and (ts > ? or (ts = ? and rowid > ?)) and ts < ? order by ts, rowid limit 30')
   // A callback task's linked promise is looked up per row; prepare once instead of per iteration.
   const promiseSource = db.prepare('select source from items where id = ?')
@@ -148,7 +151,11 @@ export function tasks(db, { days = 14, sources, auth = authorization(sources ?? 
     if (!ownerCreated(r) && !phoneTask && state === 'open' && !r.status && !r.from_me && r.source !== 'ai' && r.model !== 'later') {
       // A reply closes a request a reply can settle, dated or not: replying was the task, so this is not a guess and
       // needs no confirmation. Payments, dated items and real work stay open: "ok" doesn't pay the bill or write the plan.
-      if ((r.card === 'reply' || (!r.amount && !r.due && !WORK.test(r.summary || ''))) && (r.reply = replied.get(r.source, r.thread, r.ts, r.ts, r.rid, r.ts + 7 * 86400))) { state = 'handled'; reason = 'you replied in this chat'; r.done_at = r.reply.ts }
+      if ((r.card === 'reply' || (!r.amount && !r.due && !WORK.test(r.summary || ''))) && (r.reply = replied.get(r.source, r.thread, r.ts, r.ts, r.rid, r.ts + 7 * 86400))) {
+        if (ownerProven(r.reply)) { state = 'handled'; reason = 'you replied in this chat' }
+        else { state = 'looks_done'; reason = NAMED_REPLY }
+        r.done_at = r.reply.ts
+      }
       else {
         // Work closes only when a first-person completed action matches this task.
         // Other replies go to the done-check and can only suggest confirmation.
@@ -177,6 +184,17 @@ export function tasks(db, { days = 14, sources, auth = authorization(sources ?? 
   // precomputed list actually covers its own lookback before reusing it.
   Object.defineProperty(evaluated, 'windowDays', { value: days })
   return evaluated
+}
+
+// Once, at the first start with ownerProven: cards that a reply under your name had closed until now stay closed. Only the
+// card's state is kept; the old messages themselves are not made out to be proven.
+export function keepNamedReplies(db) {
+  if (cursor(db, 'tasks-named-replies', null)) return 0
+  const keep = db.prepare("insert or ignore into task_state (item_id, status, changed_at, reason) values (?, 'handled', ?, 'closed by an earlier version of Vahti')")
+  let kept = 0
+  for (const t of tasks(db, { days: 365 })) if (!t.status && t.reason === NAMED_REPLY) kept += Number(keep.run(t.id, t.done_at || now()).changes)
+  setCursor(db, 'tasks-named-replies', 1)
+  return kept
 }
 
 // Look up the first timed calendar entry inside the inclusive 15-minute window.

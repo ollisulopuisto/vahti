@@ -56,3 +56,19 @@ test('only what really changed is reported, and a repository with no commits yet
   writeFileSync(join(dir, 'edited.txt'), 'after, longer\n')
   assert.equal((await status()).trimEnd(), ' M edited.txt')
 })
+
+test('a submodule\'s own configuration never runs anything either', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'vahti-git-test-')); t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const sub = join(dir, 'sub'), marker = join(dir, 'ran.marker')
+  const git = (at, ...args) => execFileSync('/usr/bin/git', ['-C', at, '-c', 'user.name=Sam', '-c', 'user.email=sam@example.test', '-c', 'commit.gpgsign=false', ...args], { stdio: 'ignore', env: { PATH: '/usr/bin:/bin', HOME: dir, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' } })
+  git(dir, 'init'); git(dir, 'init', sub)
+  writeFileSync(join(sub, 'a.txt'), 'before\n'); writeFileSync(join(sub, '.gitattributes'), 'a.txt filter=x\n')
+  git(sub, 'add', '.'); git(sub, 'commit', '-qm', 'Fixture')
+  git(dir, 'add', 'sub'); git(dir, 'commit', '-qm', 'Fixture')
+  writeFileSync(join(dir, 'x.sh'), `#!/bin/sh\ntouch '${marker}'\ncat\n`, { mode: 0o700 })
+  git(sub, 'config', 'filter.x.clean', join(dir, 'x.sh'))
+  // The same size as before: only then does git have to run the filter to see whether the file changed.
+  writeFileSync(join(sub, 'a.txt'), 'beforf\n')
+  await inspectGit(dir, ['status', '--porcelain', '--untracked-files=all', '--', 'sub'])
+  assert.equal(existsSync(marker), false)
+})

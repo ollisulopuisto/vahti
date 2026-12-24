@@ -16,7 +16,7 @@ addItems(db, [
   { id: 'q1', source: 'discord', thread: 'support', sender: 'Borna', fromMe: false, ts: t, text: '@Sam jesi prebrojao plave kocke' },
   { id: 'a0', source: 'discord', thread: 'other', sender: 'Sam', fromMe: true, ts: t, text: 'na stolu su sve kocke' },
   { id: 'q2', source: 'discord', thread: 'other', sender: 'Borna', fromMe: false, ts: t, text: '@Sam jesi prebrojao plave kocke' },
-  { id: 'a2', source: 'discord', thread: 'support', sender: 'Sam', fromMe: true, ts: t, text: 'da, upravo prebrojano' },
+  { id: 'a2', source: 'discord', thread: 'support', sender: 'Sam', fromMe: true, ts: t, text: 'da, upravo prebrojano', meta: { ownerProof: true } },
 ])
 const tag = db.prepare("insert into tags (item_id, is_task, summary, card, model, tagged_at) values (?, 1, 'Confirm it is supported', 'reply', 'test', ?)")
 tag.run('q1', t)

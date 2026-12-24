@@ -31,8 +31,8 @@ Then make a notarized build of `main` and install it by hand. Copies from before
 2. Run **Build & Package Vahti** on `main` with **notarize** and **publish** on.
 
 The workflow makes the release `vVERSION` with the disk image, its checksum and the signed `appcast.xml`. It stops before
-building if the version is already tagged, the build number isn't higher or the changelog entry is missing. Pushing a
-`vVERSION` tag publishes the same way. A run without **publish** only adds a disk image to the draft release, which
+building if the version is already tagged, the build number isn't higher or the changelog entry is missing. Pushing
+a tag publishes nothing. A run without **publish** only adds a disk image to the draft release, which
 nobody is offered.
 
 Every installed copy looks at the release GitHub marks as latest. Don't mark another release, one without

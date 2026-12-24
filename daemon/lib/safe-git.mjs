@@ -11,6 +11,8 @@ const options = () => ({ env: env(), timeout: 5000, maxBuffer: 2 ** 20 })
 const controls = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.attributesFile=/dev/null', '-c', 'core.untrackedCache=false', '-c', 'log.showSignature=false',
   '-c', 'gpg.program=/usr/bin/false', '-c', 'gpg.ssh.program=/usr/bin/false', '-c', 'gpg.x509.program=/usr/bin/false']
 export async function inspectGit(root, args) {
+  // Looking into a submodule would start a Git there with that submodule's own config, filters included.
+  if (args[0] === 'status') args = ['status', '--ignore-submodules=all', ...args.slice(1)]
   const meta = async (arg) => (await run('/usr/bin/git', [...controls, '-C', root, 'rev-parse', arg], options())).stdout.trim()
   const gitdir = await meta('--absolute-git-dir')
   const common = resolve(root, await meta('--git-common-dir'))

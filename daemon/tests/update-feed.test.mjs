@@ -67,14 +67,14 @@ test('the command writes the feed for the current changelog entry', (t) => {
   assert.match(out, /length="5"/)
 })
 
-test('only a build given the public key updates itself, and only main and version tags see the private one', () => {
+test('only a build given the public key updates itself, and only main sees the private one', () => {
   assert.doesNotMatch(read('app/Info.plist'), /SUPublicEDKey/)
   assert.match(read('app/Info.plist'), /<key>SUEnableAutomaticChecks<\/key>\s*<false\/>/)
   assert.match(read('app/main.swift'), /if bundled, MainActor\.assumeIsolated\(\{ Updater\.available \}\)/)
   const workflow = read('.github/workflows/build.yml')
   const uses = workflow.split('\n').filter((l) => l.includes('secrets.SPARKLE_PRIVATE_KEY'))
   assert.equal(uses.length, 2)
-  assert.match(uses[0], /github\.ref == 'refs\/heads\/main' \|\| startsWith\(github\.ref, 'refs\/tags\/v'\)/)
+  assert.match(uses[0], /\$\{\{ github\.ref == 'refs\/heads\/main' && secrets\.SPARKLE_PRIVATE_KEY \|\| '' \}\}/)
   assert.match(workflow, /name: Sign the update feed\n\s+id: feed\n\s+if: steps\.updates\.outputs\.public_key != ''/)
   assert.match(workflow, /inputs\.notarize && !inputs\.publish/)
 })

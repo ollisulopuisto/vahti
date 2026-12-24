@@ -7,3 +7,4 @@ scripts/local.env
 
 # Local dependency installs
 daemon/node_modules/
+scripts/bun/node_modules/

@@ -35,6 +35,15 @@ function learn(app, name) {
 
 const owner = (app, name) => [config.me, ...(handles()[app] || [])].some((n) => n.toLowerCase() === String(name).toLowerCase())
 
+// Discord writes a name in a heading with a date or a badge after it, and in the window title without. Both are cut the
+// same way, to the end, before they are compared, so a name that ends in a date is not taken for somebody else's.
+function plainName(s) {
+  let name = String(s || '').slice(0, 300).normalize('NFKC').replace(/\s+/g, ' ').trim(), before
+  do { before = name; name = name.replace(TIME_TAIL, '').replace(DATE_TAIL, '').replace(/ Server Tag: \S+$/, '').trim() } while (name !== before)
+  return name.toLowerCase()
+}
+const other = (where, name) => !!where.dm && !!plainName(name) && plainName(name) !== plainName(where.dm)
+
 // Distinguish a direct-chat title from a channel and server title.
 function place(app, title) {
   const t = title.replace(new RegExp(`\\s+-\\s+${app}$`), '').trim()
@@ -150,10 +159,14 @@ export function collect(db) {
       for (const m of out) {
         // Already kept, from a capture before this one or before Vahti read messages by their marks.
         if (known.get(src, where.thread, m.sender, m.ts - 60, m.ts + 60, m.text)) continue
-        if (where.dm && m.sender !== where.dm && m.sender !== config.me) learn(app, m.sender)
+        // Two people write in a direct chat, so a heading that isn't the other one is you. Only headings count: a line of
+        // a message can look like a name with a time.
+        const mine = other(where, m.sender)
+        if (mine && m.sender !== config.me) learn(app, m.sender)
         const { text } = redact(m.text)
         const id = `${src}:${createHash('sha1').update(`${where.thread}|${m.sender}|${m.ts}|${text}`).digest('hex').slice(0, 20)}`
-        items.push({ id, source: src, thread: where.thread, sender: m.sender, fromMe: false, ts: m.ts, text, meta: { group: where.group, app } })
+        items.push({ id, source: src, thread: where.thread, sender: m.sender, fromMe: false, ts: m.ts, text,
+          meta: { group: where.group, app, ...(mine && { ownerProof: true }) } })
       }
       continue
     }
@@ -181,7 +194,6 @@ export function collect(db) {
       // A typing indicator can leave a bare participant name; preserve names that may be actual messages.
       if (line === where.dm) continue
       if (!cur || (carried && c.ts - cur.ts > CARRY)) continue
-      if (where.dm && cur.sender !== where.dm && cur.sender !== config.me && !DATE.test(cur.sender)) learn(app, cur.sender)
       const { text } = redact(line)
       const id = `${src}:${createHash('sha1').update(`${where.thread}|${cur.sender}|${cur.ts}|${text}`).digest('hex').slice(0, 20)}`
       mine.push({ id, source: src, thread: where.thread, sender: cur.sender, fromMe: false, ts: cur.ts, text, capture: c.rowid,
@@ -191,7 +203,7 @@ export function collect(db) {
     items.push(...mine.map(({ capture, ...i }) => i))
   }
   // Whose lines are whose is settled last, once this round's DMs have taught Vahti the owner's name.
-  for (const i of items) i.fromMe = owner(i.meta.app, i.sender)
+  for (const i of items) i.fromMe = i.meta.ownerProof === true || owner(i.meta.app, i.sender)
   const added = addItems(db, items)
   if (captures.length) setCursor(db, source, captures.at(-1).rowid)
   return added

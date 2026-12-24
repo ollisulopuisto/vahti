@@ -11,6 +11,12 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 - Cards Vahti thinks are already done or no longer needed sit under Probably done, with why, in the panel and on the Brief page. They no longer count as waiting on you in the menu bar, the island, the morning and evening brief or the spoken one. The answers read Yes, done and Take it off instead of Confirm. Ported from Kier 0.7.15, which moved them in the panel only.
 
 ### Fixed
+- A Discord or other on-screen chat message that only carries your name no longer closes a card by itself: it moves the card under Probably done for you to answer. Your own replies in a direct chat still close theirs.
+- The model alone no longer takes a card away as "not a task" or "not yours". Those sit under Probably done, with why.
+- A very long message of repeated characters no longer keeps Vahti busy for seconds at a time.
+- What you copy in a password manager or a banking app stays out whatever category the app declares, and also right after the display slept. What you copy in a browser is kept only with the Accessibility permission, since a private window can't be told apart without it.
+- Forget also removes the calendar file made for a card.
+- Other programs' requests no longer use up the number of requests Vahti's own window may make.
 - A date that does not exist, such as "31.2." or "32.10.", no longer turns into another day (the 3rd of March, or today).
 
 ## [0.7.40] - 2026-12-23
