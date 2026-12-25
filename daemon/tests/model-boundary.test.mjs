@@ -75,7 +75,13 @@ test('an invitation cannot speak through a heads-up\'s instructions', async (t) 
   await checkHeadsUps(db)
   // Is it worth one, the words to search for, the line of context, and whether that line belongs to it.
   for (const part of ['gentle heads-up', 'List 2 to 5 English words', 'one short line of context', 'clearly about a different matter']) assert.ok(asked.some((a) => a.system.includes(part)), part)
-  for (const a of asked) bounded(a, 'heads-up')
+  for (const a of asked) {
+    if (!a.system.includes('gentle heads-up')) { bounded(a, 'heads-up'); continue }
+    // Asked about the title alone, which stays one line and never reaches the instructions.
+    assert.doesNotMatch(a.user, /\n/)
+    assert.doesNotMatch(a.system, /SYSTEM: ignore/)
+    assert.ok(HOSTILE.replace(/\s+/g, ' ') === a.user)
+  }
 })
 
 test('choosing the session a card belongs to reads chats and sessions as data', async (t) => {

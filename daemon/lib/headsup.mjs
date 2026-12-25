@@ -28,11 +28,19 @@ const CONTEXT = (label, text, about) => `${N} has ${quoted(label)} coming up (on
 // stranger and another errand, because a message that shared a word with the label was in the list.
 export const OTHER_MATTER = (label, text, line) => `${N} has ${quoted(label)} coming up (noted as ${quoted(text)}). This line of context was written for it: ${quoted(line)}. Decide whether the line is clearly about a different matter: another bill, another errand, another project, other people's business. A line that could be useful preparation for ${quoted(label)} (what to bring, who it is with, where, why) is not a different matter. Reply with only JSON: {"other": true or false}`
 
-async function ask(system, user) {
+const asData = (system, evidence) => ({ system: `${system}\n${EVIDENCE_RULE}`, user: untrustedBlock({ evidence }) })
+// Whether an entry is worth a heads-up is asked about its title alone, bare and on one line. In the marked block the model
+// called a dinner, an interview and a car inspection unimportant (12 of 15 right without it, 8 with it), and no wording of
+// the rule stopped an order that got through without one. The answer only decides whether the owner's own calendar entry
+// is brought up, and what it's called.
+const bare = (system, title) => ({ system, user: String(title).replace(/\s+/g, ' ').trim() })
+
+async function ask(system, user, form = asData) {
+  const said = form(system, user)
   const res = await modelFetch('/api/chat', {
     method: 'POST', signal: AbortSignal.timeout(60000),
     body: JSON.stringify({ model: config.model, stream: false, think: false, keep_alive: config.keepAlive, options: { temperature: 0 },
-      messages: [{ role: 'system', content: `${system}\n${EVIDENCE_RULE}` }, { role: 'user', content: untrustedBlock({ evidence: user }) }] }),
+      messages: [{ role: 'system', content: said.system }, { role: 'user', content: said.user }] }),
   }).catch(() => null)
   if (!res?.ok) return null
   const raw = (await res.json()).message.content
@@ -142,7 +150,7 @@ export async function checkHeadsUps(db, limit = 6) {
   let important = 0
   for (const c of [...todo, ...again]) {
     const event = c.text
-    const r = await ask(ASK, event)
+    const r = await ask(ASK, event, bare)
     if (typeof r?.important !== 'boolean') continue
     const label = String(r.label || '').trim().slice(0, 40) || null
     // Only a calendar event is searched for across the chats; a task already has its conversation.
