@@ -18,7 +18,7 @@ class ItemPageTest(unittest.TestCase):
             # Seed only private view state. The ItemPage layout/body and InputBar are production code.
             page = orb[orb.index('struct ItemPage: View'):orb.index('\nstruct ChatPage: View')]
             page = page.replace('@State private var expandedContext: Set<String> = []', '@State private var expandedContext: Set<String> = ["original"]')
-            input_bar = orb[orb.index('struct InputBar: View'):orb.index('// A compact chat bubble')]
+            input_bar = orb[orb.index('struct InputBar: View'):]
             models = store[store.index('struct Flag:'):store.index('\nstruct Event:')]
             models += store[store.index('struct Context:'):store.index('\nstruct Item:')]
             models += store[store.index('struct Handoff:'):store.index('// One of your conversations')]
