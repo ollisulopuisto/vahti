@@ -42,13 +42,6 @@ extension Card {
   var chatURL: URL? { safeLink(url) }
   var app: URL? { open_app.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) } }
   var canReply: Bool { chatURL != nil || app != nil }
-  // "Open chat", or the app's name when only the app can be opened ("Open Spark").
-  var openLabel: String {
-    if card == "reply" { return "Reply" }
-    if card == "stalled" { return "Open PR" }
-    if chatURL == nil, let app { return "Open \(FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: ""))" }
-    return "Open chat"
-  }
 
   // When a dated card is due, as a person says it: "today 15:00", "tomorrow", "Fri 14 Nov", "overdue since Mon".
   // Only while it's still to do; nil without a date.
@@ -1836,7 +1829,6 @@ struct SetupView: View {
     switch s {
     case "done": IconTile(symbol: "checkmark", tint: .green)
     case "todo": IconTile(symbol: "exclamationmark", tint: .orange)
-    case "later": IconTile(symbol: "clock", tint: Vahti.faint)
     default: IconTile(symbol: "circle.dashed", tint: Vahti.faint)
     }
   }

@@ -23,9 +23,9 @@ import { evidence } from './resolve.mjs'
 import { redact } from './redact.mjs'
 import { act, steps } from './setup.mjs'
 import { diagnostics } from './diagnostics.mjs'
-import { ask, agents, CLAUDE } from './ask.mjs'
+import { ask, CLAUDE } from './ask.mjs'
 import { eventInfo } from './headsup.mjs'
-import { say, speak, speaking, stop } from './speak.mjs'
+import { say, speak, stop } from './speak.mjs'
 import { handoff, reopen, start as startSession, warm as warmHandoffs } from './handoff.mjs'
 import { build as buildProfile, edit as editProfile, isBuilding as profileBuilding, learn as learnFromChat, profile } from './profile.mjs'
 import { burstOf, ollamaUp, sameConversation } from './tagger.mjs'
@@ -36,8 +36,8 @@ import { remove as removeItems } from './privacy.mjs'
 import { connectOpentodo, disconnectOpentodo, opentodoConnected, opentodoWrite } from './opentodo.mjs'
 import { sendCard as sendCardToOpentodo } from './opentodo-send.mjs'
 import { connectTodoist, disconnectTodoist, todoistConnected } from './todoist.mjs'
-import { sendCard as sendCardToTodoist, sendWarned as todoistSendWarned } from './todoist-send.mjs'
-import { hideEvent, markTask, donePage, brief, briefText, dayRange, icsFor, isoDay, plusDays, tasks, today } from './tasks.mjs'
+import { sendCard as sendCardToTodoist } from './todoist-send.mjs'
+import { hideEvent, markTask, donePage, brief, briefText, dayRange, icsFor, tasks, today } from './tasks.mjs'
 import { phoneItems } from './phone.mjs'
 import { syncReminders } from './reminders.mjs'
 import { quick as findQuick, understood as findUnderstood, warm as findWarm } from './find.mjs'
@@ -228,7 +228,6 @@ export function serve(db, { install, port = config.port } = {}) {
         return json(res, { ...b, text: briefText(b), ...(opentodoConnected() && { opentodoSend: opentodoWrite() }) })
       }
       if (url.pathname === '/api/done') return json(res, donePage(db, q))
-      if (url.pathname === '/api/tasks') return json(res, { tasks: tasks(db, { days: 30 }).map((t) => ({ ...t, day: isoDay(t.ts) })) })
       // "On this Mac": what Vahti read today, whether the local model is running, and what went to the cloud, which is
       // only ever what Vahti handed to Claude or Codex for you. There's no account and no server of Vahti's to send to.
       if (url.pathname === '/api/privacy') {
@@ -261,8 +260,6 @@ export function serve(db, { install, port = config.port } = {}) {
           opentodo: opentodoConnected(),
           opentodoError: db.prepare("select error from runs where source = 'opentodo' and ok = 0").get()?.error ?? null,
           todoistError: db.prepare("select error from runs where source = 'todoist' and ok = 0").get()?.error ?? null,
-          // Whether the once-only first-send warning for the Todoist API has been acknowledged.
-          todoistSendWarned: todoistSendWarned(),
         })
       }
       if (url.pathname === '/api/status') {
@@ -408,13 +405,6 @@ export function serve(db, { install, port = config.port } = {}) {
         if (typeof online === 'boolean') setOnline(online)
         return json(res, { ok: true, off: off(), claudeCheck: config.claudeCheck === true, online: config.online === true })
       }
-      // A note the app put into a Claude session itself (Continue in Claude), counted like the rest.
-      if (url.pathname === '/api/sent' && post) {
-        const body = requestBody
-        const { kind, agent, bytes } = JSON.parse(body)
-        if (Number(bytes) > 0) db.prepare('insert into outbound (ts, kind, agent, bytes) values (?, ?, ?, ?)').run(now(), String(kind || 'note').slice(0, 20), String(agent || 'claude').slice(0, 20), Math.floor(Number(bytes)))
-        return json(res, { ok: true })
-      }
       if (url.pathname.startsWith('/api/setup/') && post) {
         await act(url.pathname.slice('/api/setup/'.length), { install, collect: collectInChild })
         return json(res, { steps: await steps(db, eyes) })
@@ -463,10 +453,8 @@ export function serve(db, { install, port = config.port } = {}) {
         if (typeof text === 'string' && text.trim()) say(text.slice(0, 1500))
         return json(res, { ok: true })
       }
-      if (url.pathname === '/api/speaking') return json(res, { speaking: speaking() })
-      if (url.pathname === '/api/agents') return json(res, agents())
-      // A question for Vahti, answered by Claude, Codex or the local model; Claude and Codex can take half a minute.
-      // The same question, answered as it forms: one JSON line per update ({text} so far, {status}), then {done}.
+      // A question for Vahti, answered by Claude, Codex or the local model; Claude and Codex can take half a minute. It is
+      // answered as it forms: one JSON line per update ({text} so far, {status}), then {done}.
       if (url.pathname === '/api/ask/stream' && post) {
         const body = requestBody
         const { q, agent, history, item, key } = JSON.parse(body)
@@ -476,6 +464,7 @@ export function serve(db, { install, port = config.port } = {}) {
         const send = (o) => res.write(`${JSON.stringify(o)}\n`)
         const r = await ask(db, q.slice(0, 2000), ['claude', 'codex', 'vahti'].includes(agent) ? agent : 'vahti', past, typeof item === 'string' ? item : null,
           { text: (t) => send({ text: t }), status: (s) => send({ status: s }) })
+        // Kept, so the conversation is still there after a restart or on another screen.
         if (typeof key === 'string' && key && r.out) {
           db.prepare('insert into chats (key, ts, q, a, agent, seconds) values (?, ?, ?, ?, ?, ?)').run(key.slice(0, 300), now(), q.slice(0, 2000), r.out, r.agent, r.seconds)
         }
@@ -486,18 +475,6 @@ export function serve(db, { install, port = config.port } = {}) {
         const noted = r.out && !r.actions?.length ? await learnFromChat(q).catch(() => null) : null
         if (noted) send({ noted })
         return res.end()
-      }
-      if (url.pathname === '/api/ask' && post) {
-        const body = requestBody
-        const { q, agent, history, item, key } = JSON.parse(body)
-        if (!q || typeof q !== 'string') return json(res, { error: 'no question' }, 400)
-        const past = conversation(key, history)
-        const r = await ask(db, q.slice(0, 2000), ['claude', 'codex', 'vahti'].includes(agent) ? agent : 'vahti', past, typeof item === 'string' ? item : null)
-        // Kept, so the conversation is still there after a restart or on another screen.
-        if (typeof key === 'string' && key && r.out) {
-          db.prepare('insert into chats (key, ts, q, a, agent, seconds) values (?, ?, ?, ?, ?, ?)').run(key.slice(0, 300), now(), q.slice(0, 2000), r.out, r.agent, r.seconds)
-        }
-        return json(res, r)
       }
       // Check now: everything collected straight away, then every open card looked at again. The done-check decides
       // what's done; this only makes it look now instead of in its own time.
@@ -545,8 +522,8 @@ export function serve(db, { install, port = config.port } = {}) {
         if (post) {
           const body = requestBody
           const { key, archive } = JSON.parse(body)
-          if (archive) return json(res, { archived: Number(db.prepare('insert or replace into chat_archive (key, at) values (?, ?)').run(String(key || ''), now()).changes) })
-          return json(res, { cleared: Number(db.prepare('delete from chats where key = ?').run(String(key || '')).changes) })
+          if (archive !== true) return json(res, { error: 'nothing to do' }, 400)
+          return json(res, { archived: Number(db.prepare('insert or replace into chat_archive (key, at) values (?, ?)').run(String(key || ''), now()).changes) })
         }
         return json(res, { turns: db.prepare('select q, a, agent, seconds from chats where key = ? order by ts').all(String(q.key || '')) })
       }

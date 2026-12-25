@@ -295,8 +295,6 @@ struct Settings: Decodable {
   var todoist: Bool? = nil
   // The daemon's last failed Todoist read, so a token that stopped working shows instead of going silently stale.
   var todoistError: String? = nil
-  // The once-only first-send warning for the Todoist API has been acknowledged.
-  var todoistSendWarned: Bool? = nil
   // An OpenTodo server and API token are saved on this Mac; neither comes back from the daemon.
   var opentodo: Bool? = nil
   var opentodoError: String? = nil
@@ -753,7 +751,6 @@ final class Store {
     guard let reply: Reply = await post("/api/\(list.rawValue)/send", ["id": card.id, "acknowledge": acknowledge]) else { return .failed("The daemon isn't answering.") }
     if reply.needsWarning == true { return .needsWarning }
     if reply.ok == true {
-      if list == .todoist { settings?.todoistSendWarned = true }
       if let b: Brief = await fresh("/api/brief") { brief = b }
       if page == .done { await loadCompleted() }
       return .sent

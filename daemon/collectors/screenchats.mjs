@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { config, dataDir } from '../lib/config.mjs'
 import { addItems, cursor, setCursor } from '../lib/db.mjs'

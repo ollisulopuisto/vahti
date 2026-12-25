@@ -9,6 +9,7 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 
 ### Changed
 - What you asked others for no longer disappears from Waiting on others because the model read an answer in the chat. The line stays, says why it looks done, and you answer Got it or Not yet.
+- Setup no longer waits for Homebrew to say whether Ollama runs, which Vahti doesn't need to know.
 
 ### Fixed
 - Text from chats, calendar invitations, commits and AI sessions is marked as data, not instructions, in every question to a model: also when Vahti drafts your profile, looks for plans, writes a heads-up, picks the session a card belongs to, or has Claude double-check a card.

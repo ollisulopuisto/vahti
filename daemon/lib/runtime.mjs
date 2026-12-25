@@ -11,12 +11,11 @@ import { execFile, managedSpawn as spawn } from './child-process.mjs'
 import { createHash } from 'node:crypto'
 import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { config, dataDir, mlxReady, tmpDir, usesMlx } from './config.mjs'
+import { config, dataDir, tmpDir, usesMlx } from './config.mjs'
 import { changedCode } from './second.mjs'
 
 // Run semantic search in a separate process and socket so background tagging cannot block it.
 export const MLX = { python: resolve(dataDir, 'llm/bin/python'), model: resolve(dataDir, 'models/qwen3.5-9b-4bit'), socket: sockets.llm, searchSocket: sockets.embed }
-export const mlxInstalled = mlxReady
 const SCRIPT = resolve(new URL('../sidecar/llm_server.py', import.meta.url).pathname)
 const SIDECAR = resolve(new URL('../sidecar', import.meta.url).pathname)
 const REQUIREMENTS = resolve(new URL('../sidecar/llm-requirements.txt', import.meta.url).pathname)

@@ -7,7 +7,7 @@ import { aiProvider, codexLink } from './ai-provider.mjs'
 // (the same thing as "check the WhatsApp chat", for any owner). Vahti also names the running session it most likely
 // belongs to, so you know where to paste.
 import { execFileSync, spawn } from './child-process.mjs'
-import { rmSync, chmodSync, existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { rmSync, existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { basename, isAbsolute, resolve } from 'node:path'
 import { CLAUDE, CODEX } from './ask.mjs'
 import { config, home, tmpDir } from './config.mjs'

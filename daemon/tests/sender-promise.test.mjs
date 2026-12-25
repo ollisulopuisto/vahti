@@ -7,7 +7,7 @@ import { join } from 'node:path'
 process.env.VAHTI_DATA_DIR = mkdtempSync(join(tmpdir(), 'vahti-sender-promise-'))
 writeFileSync(join(process.env.VAHTI_DATA_DIR, 'config.json'), JSON.stringify({ me: 'Jonas', languages: ['Croatian', 'English'] }))
 const { open, addItems, now } = await import('../lib/db.mjs')
-const { senderPromise, quietSenderPromises, excludeSenderPromises, unaddressedGroup, excludeUnaddressedGroups, ownVerdict, tagPending } = await import('../lib/tagger.mjs')
+const { senderPromise, excludeSenderPromises, unaddressedGroup, excludeUnaddressedGroups, ownVerdict, tagPending } = await import('../lib/tagger.mjs')
 const { brief, tasks } = await import('../lib/tasks.mjs')
 
 const me = ['Jonas', 'jonas_notes']
@@ -89,45 +89,16 @@ test('a notification sender header is not quoted speech, but quotes in its body 
   assert.equal(senderPromise(incoming(`${sender}: "I have to rewrite the parser"`, { source: 'notifications', sender }), me), false)
 })
 
-test('the once-only pass reads saved bursts and preserves user choices and tag details', (t) => {
-  const db = open(join(process.env.VAHTI_DATA_DIR, 'backfill.db'))
+test('a quiet card waits under Maybe yours until you say it is yours', (t) => {
+  const db = open(join(process.env.VAHTI_DATA_DIR, 'quiet.db'))
   t.after(() => db.close())
-  const at = now()
-  const rows = [
-    { id: 'promise', ts: at - 300 },
-    { id: 'burst', text: 'The export drops empty columns.', said: "The export drops empty columns.\nI'll fix the export." },
-    { id: 'mixed', said: "Please send the fixture.\nI'll fix the parser." },
-    { id: 'mine', fromMe: true },
-    { id: 'confirmed', confirmed: 1 },
-    { id: 'done', status: 'done' },
-    { id: 'dismissed', status: 'dismissed' },
-    { id: 'reopened', status: 'open' },
-    { id: 'snoozed', status: 'snoozed' },
-    { id: 'quiet', quiet: 1 },
-    { id: 'old', ts: at - 31 * 86400 },
-    { id: 'reminder', source: 'reminders' },
-    { id: 'not-task', is_task: 0 },
-  ]
-  addItems(db, rows.map((r) => ({ source: 'discord', sender: 'Tea', thread: r.id, text: "I'll fix the parser.", ts: at - 600, ...r })))
-  const save = db.prepare(`insert into tags (item_id, is_task, summary, card, model, tagged_at, second, said, quiet, confirmed)
-    values (?, ?, ?, 'todo', 'test', ?, 0.93, ?, ?, ?)`)
-  for (const r of rows) {
-    save.run(r.id, r.is_task ?? 1, `Fix ${r.id} in the parser`, at, r.said ?? null, r.quiet ?? null, r.confirmed ?? null)
-    if (r.status) db.prepare("insert into task_state (item_id, status, changed_at, reason) values (?, ?, ?, 'marked in the timeline')").run(r.id, r.status, at)
-  }
-  const before = db.prepare('select * from tags order by item_id').all().map((r) => ({ ...r }))
-  const states = db.prepare('select * from task_state order by item_id').all()
-  assert.equal(quietSenderPromises(db), 2)
-  const after = db.prepare('select * from tags order by item_id').all().map((r) => ({ ...r }))
-  assert.deepEqual(after, before.map((r) => ['promise', 'burst'].includes(r.item_id) ? { ...r, quiet: 1 } : r))
-  assert.deepEqual(db.prepare('select * from task_state order by item_id').all(), states)
-  assert.equal(quietSenderPromises(db), 0)
+  addItems(db, [{ id: 'promise', source: 'discord', sender: 'Tea', thread: 'promise', text: "I'll fix the parser.", ts: now() - 300 }])
+  db.prepare("insert into tags (item_id, is_task, summary, card, model, tagged_at, second, quiet) values ('promise', 1, 'Fix the parser', 'todo', 'test', ?, 0.93, 1)").run(now())
   assert.equal(tasks(db).find((c) => c.id === 'promise').maybe, true)
   assert.ok(brief(db).maybe.some((c) => c.id === 'promise'))
   db.prepare("update tags set confirmed = 1 where item_id = 'promise'").run()
   assert.equal(tasks(db).find((c) => c.id === 'promise').maybe, false)
   assert.ok(brief(db).open.some((c) => c.id === 'promise'))
-  assert.equal(quietSenderPromises(db), 0)
 })
 
 test('fresh tagging checks the whole burst after a confident model verdict', async (t) => {

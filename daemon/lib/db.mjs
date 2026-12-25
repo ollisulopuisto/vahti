@@ -1,6 +1,5 @@
 import { mailIdentity } from './mail-identity.mjs'
-import { createHash } from 'node:crypto'
-import { externalSender, ownerAuthored, evidenceMeta } from './evidence-trust.mjs'
+import { externalSender, ownerAuthored } from './evidence-trust.mjs'
 import { mcpThread } from './mcp-identity.mjs'
 import { redact, redactLines } from './redact.mjs'
 import { invalidateProfile } from './profile-state.mjs'

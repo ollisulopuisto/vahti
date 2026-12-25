@@ -3,7 +3,7 @@ import { localAuthorization, readScope } from './authorization.mjs'
 // Search messages by semantic similarity using the local embedding runtime. Store 256-dimensional
 // vectors as quantized bytes with a scale. Index recent items first in small batches.
 import { config } from './config.mjs'
-import { MLX, embedReady } from './runtime.mjs'
+import { embedReady } from './runtime.mjs'
 import { offClause } from './settings.mjs'
 
 export const SOURCES = ['solmu', 'whatsapp', 'imessage', 'mail', 'mcp', 'discord', 'chat', 'notifications', 'ai', 'downloads', 'social', 'todoist', 'opentodo']

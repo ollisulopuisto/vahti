@@ -23,7 +23,7 @@ const run = async (cmd, args, opts) => {
   try { return await exec(cmd, args, opts) } finally { if (Date.now() - t > 3000) console.log(JSON.stringify({ code: 'SETUP_SUBPROCESS_SLOW', milliseconds: Date.now() - t })) }
 }
 const ok = (cmd, args) => run(cmd, args, { timeout: 15000 }).then(() => true, () => false)
-// brew and claude take seconds to answer; remember them for a minute, and forget after any action.
+// claude takes seconds to answer; remember it for a minute, and forget after any action.
 const cache = new Map()
 const cached = (key, fn) => {
   const hit = cache.get(key)
@@ -37,10 +37,8 @@ export const appPath = process.env.VAHTI_APP || [resolve(home, 'Applications/Vah
 export const AGENT = 'to.sulopuis.vahti.agent'
 const ROOT = resolve(new URL('..', import.meta.url).pathname)
 const CLAUDE = [resolve(home, '.local/bin/claude'), '/opt/homebrew/bin/claude'].find(existsSync) || 'claude'
-const BREW = ['/opt/homebrew/bin/brew', '/usr/local/bin/brew'].find(existsSync) || 'brew'
 // Inside a downloaded Vahti.app the daemon and its Node live in the app; a development checkout uses Homebrew's.
 const BUNDLED = ROOT.includes('.app/Contents/Resources/')
-const OLLAMA_APP = ['/Applications/Ollama.app', resolve(home, 'Applications/Ollama.app')].find(existsSync)
 
 // Full Disk Access can't be queried; trying to open a protected file is the check. It never prompts.
 export function fullDiskAccess() {
@@ -90,12 +88,10 @@ function chatApps() {
 export async function steps(db, eyes = {}) {
   const fda = fullDiskAccess()
   const watching = eyes.at > now() - 30
-  const [model, agent, claude, ollamaService] = await Promise.all([
+  const [model, agent, claude] = await Promise.all([
     ollama(),
     ok('launchctl', ['print', `gui/${process.getuid()}/${AGENT}`]),
     cached('claude', () => ok(CLAUDE, ['mcp', 'get', 'vahti'])),
-    // Ollama.app starts itself at login; Homebrew's needs its service on.
-    cached('ollama', () => OLLAMA_APP ? true : run(BREW, ['services', 'info', 'ollama', '--json'], { timeout: 15000 }).then(({ stdout }) => JSON.parse(stdout)[0]?.running === true, () => false)),
   ])
   const viber = existsSync('/Applications/Viber.app')
   const secondInstalled = installedSecond()
@@ -105,14 +101,14 @@ export async function steps(db, eyes = {}) {
     : allowed !== true
       ? step(id, title, false, `Vahti needs to use ${what}: allow it when macOS asks, or in System Settings, Privacy & Security.`, { id, label: 'Allow' }, true)
       : step(id, title, true, done, { id: `${id}off`, label: 'Turn off' }, true)
-  // 'later' is not built yet; 'optional' has an action but doesn't count as unfinished setup.
+  // 'optional' has an action but doesn't count as unfinished setup.
   const step = (id, title, done, detail, action, optional = false, link = null) => ({
     id, title, detail, ...(link && { link }),
-    status: done ? 'done' : action === 'later' ? 'later' : optional ? 'optional' : 'todo',
-    ...(action && action !== 'later' && !done && { action }),
+    status: done ? 'done' : optional ? 'optional' : 'todo',
+    ...(action && !done && { action }),
   })
   // Managed inference uses private sockets; other endpoints require an explicit Model selection.
-  const mlxStep = (model, ollamaUp) => {
+  const mlxStep = (model) => {
     const title = 'Local model for tasks'
     if (usesMlx) return step('model', title, model.up, model.up ? `${config.model} runs inside Vahti on this Mac.` : 'Vahti\'s local model is starting.', null)
     if (installing.phase) {
@@ -154,7 +150,7 @@ export async function steps(db, eyes = {}) {
     // Your own model server (Setup, System, Model): Vahti's download isn't needed while it answers.
     usesExternalModel ? step('model', 'Model for tasks', model.up,
       model.up ? `${config.model} on ${serverName()} reads your messages.` : `${serverName()} isn't answering. Check that it's running, or switch back to Vahti's own model in System.`, null)
-      : usesMlx || config.runtime !== 'ollama' ? mlxStep(model, ollamaService)
+      : usesMlx || config.runtime !== 'ollama' ? mlxStep(model)
       : step('model', 'Choose your model server', false,
         'Select your Ollama server in Setup, System, Model before Vahti sends it messages.', null),
     ...(usesMlx || (usesExternalModel && existsSync(MLX.python)) ? [searchStep()] : []),
@@ -228,8 +224,6 @@ export async function act(id, { install, collect } = {}) {
     case 'myrem': return setSwitch('myReminders', true)
     case 'myremoff': return setSwitch('myReminders', false)
     case 'agent': return install()
-    case 'ollama': return OLLAMA_APP ? run('open', ['-a', OLLAMA_APP]) : run(BREW, ['services', 'start', 'ollama'], { timeout: 60000 })
-    case 'getollama': return run('open', ['https://ollama.com/download/mac'])
     case 'mlx':
       // Runs in the background; the step shows how far it is, and Vahti restarts on it when it's done.
       installRuntime()
@@ -241,10 +235,6 @@ export async function act(id, { install, collect } = {}) {
     case 'second':
       // In the background; the daemon starts d1 the first time there's a task to check.
       installSecond()
-      return
-    case 'pull':
-      // Runs in the background; the step turns green when the download finishes.
-      modelFetch('/api/pull', { method: 'POST', body: JSON.stringify({ model: config.model, stream: false }) }).catch(() => {})
       return
     case 'fda':
       await run('open', ['x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles'])

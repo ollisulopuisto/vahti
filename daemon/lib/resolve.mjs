@@ -16,7 +16,6 @@ import { now } from './db.mjs'
 import { burstOf, contextFor, ollamaUp, sameConversation } from './tagger.mjs'
 import { newSince, whereItGoes } from './places.mjs'
 import { P, wordRegex } from './lang.mjs'
-import { slice } from './profile.mjs'
 import { listedElsewhere, tasks, waiting } from './tasks.mjs'
 
 const N = config.me
@@ -111,14 +110,8 @@ function onScreen(db, task, until) {
 
 // What happened after the task, as numbered lines the model can point at.
 const AI_APPS = ['com.anthropic.claudefordesktop', 'com.openai.codex']
-// Retain both the beginning and end of long messages: the closing sentence may establish
-// who takes responsibility.
-const ends = (s) => (s.length > 520 ? `${s.slice(0, 200)} … ${s.slice(-300)}` : s)
-const SAID_SOON = 10 * 60
 const PAYING = /^pay\b/i
 const PAID = wordRegex('paid')
-const aboutThis = (t, proof) => proof.ts - t.ts <= SAID_SOON
-  || [...words(proof.line.replace(/^\[[^\]]*\]\s*/, ''))].some((w) => words(`${t.summary} ${t.text}`).has(w))
 const metaOf = (x) => { try { return JSON.parse(x.meta || '{}') } catch { return {} } }
 
 // An AI's question belongs to one repository and one topic: only work there that shares words with it counts, and

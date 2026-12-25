@@ -58,7 +58,6 @@ const defaults = {
   // Messages are first asked only whether they are a task (tagger.mjs firstWords), in one pass that needs no model in
   // memory. Off, every message gets the full reading as before.
   firstWord: true,
-  ollama: 'http://127.0.0.1:11434',
   port: 4777,
   briefTimes: ['08:00', '20:00'],
   // Optional network lookups for pull request state, publishing destinations and cloud reviews.
