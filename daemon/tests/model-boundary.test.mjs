@@ -102,7 +102,7 @@ test('every file that asks the model has the rule, or only ever passes on the ow
   // Carries requests, or tries the connection with a fixed question.
   const carriers = ['model-provider.mjs', 'runtime.mjs', 'server.mjs']
   const lib = new URL('../lib/', import.meta.url)
-  const asks = readdirSync(lib).filter((f) => f.endsWith('.mjs') && readFileSync(new URL(f, lib), 'utf8').includes("'/api/chat'"))
+  const asks = readdirSync(lib).filter((f) => f.endsWith('.mjs') && /["']\/api\/chat["']/.test(readFileSync(new URL(f, lib), 'utf8')))
   assert.ok(asks.length >= 10)
   for (const f of asks) if (![...own, ...carriers].includes(f)) assert.match(readFileSync(new URL(f, lib), 'utf8'), /\bEVIDENCE_RULE\b[\s\S]*\bEVIDENCE_RULE\b/, f)
 })
