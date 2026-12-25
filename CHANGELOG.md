@@ -13,6 +13,8 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 - The Brief, search and cards open without a pause in a large vault. Every new message made Vahti go through the whole vault again to work out what may be shown; now it checks only what changed.
 
 ### Fixed
+- Vahti reads Finnish days, dates and times: huomenna, ensi maanantaille, 5. tammikuuta, klo 18. Tasks and plans written in Finnish were often left without a date. It also knows the words for paid, overdue and ask me later.
+- A plan moved to another day no longer lands on today when the model repeats the day in its own words.
 - Text from chats, calendar invitations, commits and AI sessions is marked as data, not instructions, in every question to a model: also when Vahti drafts your profile, looks for plans, writes a heads-up, picks the session a card belongs to, or has Claude double-check a card.
 - What you copy in a password manager or a banking app you installed today is left out at once, not after the next daily look at your apps.
 - The second opinion model runs only with the exact code it was tested with. If a file differs, Setup offers the download again.

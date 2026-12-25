@@ -24,7 +24,7 @@ const SETTLE = 3 * 60
 const plain = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd')
 // Names a day ("petak", "tomorrow", "9.10.") or a time ("17:00", "u 9h"): only those can set a plan.
 const DAY = new RegExp(`(?<![a-z])(${[...WEEKDAYS.flatMap(([, s]) => s), ...RELATIVE.flatMap(([, w]) => w)].filter((s) => s.length >= 3).map(plain).join('|')})`)
-const TIME = /\b([01]?\d|2[0-3])[:.][0-5]\d\b|\b\d{1,2}\s?h\b|\b\d{1,2}\.\s?\d{1,2}\.|\b\d{1,2}\s*[ap]\.?m\b/i
+const TIME = /\b([01]?\d|2[0-3])[:.][0-5]\d\b|\bklo?\.?\s*\d{1,2}\b|\b\d{1,2}\s?h\b|\b\d{1,2}\.\s?\d{1,2}\.|\b\d{1,2}\s*[ap]\.?m\b/i
 export const mayBePlan = (text) => TIME.test(text) || DAY.test(plain(text))
 
 const N = config.me
@@ -77,6 +77,7 @@ function saysTime(text, hhmm) {
   const free = (x) => { const before = t.slice(0, x.index); return !/[\p{L}\p{N}_#]$/u.test(before) || AT.test(before) }
   if (clocks.filter(free).some((x) => +x[2] === m && says(+x[1], x[3]))) return true
   if (m) return false
+  if ([...t.matchAll(/(?<!\p{L})klo?\.?\s*(\d{1,2})(?![\d:]|\.\d)/giu)].some((x) => says(+x[1]))) return true
   return [...t.matchAll(/(?<![\d.:])(\d{1,2})(?:\s?h|\s*([ap])\.?m)\b/gi)].filter(free).some((x) => says(+x[1], x[2]))
 }
 
@@ -87,7 +88,12 @@ export function parse(raw, item) {
   const out = parseModelJSON(String(raw).match(/\{[\s\S]*\}/)?.[0] ?? 'null', 'PLANS_JSON_INVALID')
   if (!out || typeof out !== 'object') throw failure('PLANS_JSON_INVALID')
   const starts = clock(out.start)
-  const day = resolveDue(String(out.when || ''), '', item.ts, item.text) || (starts && saysTime(item.text, starts) ? isoDay(item.ts) : '')
+  const when = String(out.when || '').trim()
+  // Asked for the exact words, the model sometimes puts them its own way ("ylihuomenna" for "ylihuomiselle"). They count
+  // when the message itself names the same day; another day is made up, and a time in the message doesn't make it today's.
+  const own = resolveDue(when, '', item.ts, when)
+  const day = resolveDue(when, '', item.ts, item.text) || (own ? (resolveDue(item.text, '', item.ts, item.text) === own ? own : '')
+    : starts && saysTime(item.text, starts) ? isoDay(item.ts) : '')
   const what = String(out.what || '').replace(/[."]/g, '').trim().slice(0, 60)
   const yes = out.plan === true && !!day && !!what
   return { item_id: item.id, is_plan: yes ? 1 : 0, what: yes ? what : '', day: yes ? day : '', starts: yes ? starts : '', ends: yes ? clock(out.end) : '',
