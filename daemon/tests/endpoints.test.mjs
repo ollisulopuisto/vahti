@@ -27,7 +27,7 @@ test('the daemon answers every endpoint the app and its pages call', () => {
     [...code.matchAll(/["'`]\/api\/([^"'`?\s]*)/g)].map((m) => m[1])).filter(Boolean)
     .flatMap((path) => path.includes('\\(list.rawValue)') ? lists.map((l) => path.replace('\\(list.rawValue)', l)) : [path]))
   const source = read('daemon/lib/server.mjs')
-  const served = new Set([...source.matchAll(/url\.pathname === '\/api\/([^']+)'/g)].map((m) => m[1]))
+  const served = new Set([...source.matchAll(/url\.pathname === ["']\/api\/([^"']+)["']/g)].map((m) => m[1]))
   assert.ok(called.size > 35, `only ${called.size} calls found`)
   assert.deepEqual([...called].filter((path) => !served.has(path) && !/^setup\/./.test(path)), [])
 })
