@@ -325,7 +325,7 @@ export function waiting(db, { days = 7, sources, auth = authorization(sources ??
     where i.source = ? and i.thread = ? and i.ts > ? and i.ts <= ? and t.is_task = 1 and (s.status is null or s.status = 'open') limit 1`)
   return db.prepare(`select i.id, i.source, i.thread, i.ts, i.url, coalesce(t.said, i.text) text, t.summary, s.status, s.reason
     from tags t join items i on i.id = t.item_id left join task_state s on s.item_id = i.id
-    where i.from_me = 1 and t.is_task = 0 and i.ts > ? ${sourceFilter(sources)} order by i.ts desc`).all(now() - days * 86400)
+    where i.from_me = 1 and +t.is_task = 0 and i.ts > ? ${sourceFilter(sources)} order by i.ts desc, i.rowid`).all(now() - days * 86400)
     .flatMap((r) => {
       const m = (r.summary || '').match(ASKS)
       // A name followed by a question or reassurance is not necessarily a request for action.

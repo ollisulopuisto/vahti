@@ -28,6 +28,29 @@ test('the cached scope follows new messages, Forget and a changed off-list at on
   } finally { db.close() }
 })
 
+test('the kept list follows another process, writes taken back, a rewritten row and numbers no longer kept', () => {
+  const db = open(), other = open()
+  try {
+    const all = authorization(null, []), noSlack = authorization(null, ['screen'])
+    addItems(db, [message('a', 'whatsapp', 'Nika'), message('b', 'notifications', 'Filip')])
+    assert.deepEqual([ids(db, all), ids(db, noSlack)], [['a', 'b'], ['a', 'b']])
+    other.prepare("update items set meta = '{\"app\":\"slack\"}' where id = 'b'").run()
+    assert.deepEqual([ids(db, all), ids(db, noSlack)], [['a', 'b'], ['a']], 'a row that turns out to be from a switched off app goes')
+    db.exec('begin')
+    db.prepare("insert into items (id, source, thread, sender, from_me, ts, text) values ('c', 'whatsapp', 'Tea', 'Tea', 0, 1, 'Hi')").run()
+    assert.deepEqual(ids(db, all), ['a', 'b', 'c'])
+    db.exec('rollback')
+    addItems(other, [message('d', 'whatsapp', 'Borna')])
+    assert.deepEqual(ids(db, all), ['a', 'b', 'd'], 'what was taken back is gone and what took its number is there')
+    addItems(other, [message('e', 'whatsapp', 'Iva'), message('f', 'whatsapp', 'Jan')])
+    other.prepare("delete from items where id = 'a'").run()
+    other.exec('delete from scope_changes where seq < (select max(seq) from scope_changes)')
+    assert.deepEqual(ids(db, all), ['b', 'd', 'e', 'f'])
+    forget(other, { source: 'whatsapp', thread: 'Iva' })
+    assert.deepEqual(ids(db, all), ['b', 'd', 'f'], 'Forget in another process counts at once')
+  } finally { db.close(); other.close() }
+})
+
 test('a reader that may not see everything gets neither Vahti\'s reasons nor what was settled for it', () => {
   const db = open(':memory:')
   try {

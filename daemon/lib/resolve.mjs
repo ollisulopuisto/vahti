@@ -216,7 +216,7 @@ export function evidence(db, task, auth = localAuthorization(), { evidenceLabels
   // confirmations and let the done-check determine whether they concern this payment.
   const paid = PAYING.test(task.summary || '') || task.card === 'payment' || task.amount
     ? db.prepare(`select * from items where source in ('solmu', 'whatsapp', 'imessage', 'discord', 'chat', 'mail', 'notifications')
-        and ts > ? and ts <= ? and not (source = ? and thread = ?) order by ts desc limit 400`).all(task.ts, until, task.source, task.thread)
+        and ts > ? and ts <= ? and not (source = ? and thread = ?) order by ts desc, rowid limit 400`).all(task.ts, until, task.source, task.thread)
         .map(m => ({ ...m, text: authoredText(m) })).filter((m) => PAID.test(m.text || '')).slice(0, 6).reverse()
         .map((m) => mailLine(m, evidenceLabels))
     : []
@@ -225,7 +225,7 @@ export function evidence(db, task, auth = localAuthorization(), { evidenceLabels
   const solmuMeta = task.source === 'solmu' ? metaOf(task) : null
   const person = PERSON_CHATS.has(task.source) ? fold(solmuMeta ? (solmuMeta.group ? '' : solmuMeta.chatTitle) : task.thread) : ''
   const theirMail = person.includes(' ')
-    ? db.prepare(`select * from items where source = 'mail' and ts > ? and ts <= ? order by ts desc limit 400`).all(task.ts, until)
+    ? db.prepare(`select * from items where source = 'mail' and ts > ? and ts <= ? order by ts desc, rowid limit 400`).all(task.ts, until)
         .filter((m) => mailPeople(m).some((n) => fold(n) === person)).slice(0, 6).reverse()
         .map(m => mailLine({ ...m, text: authoredText(m) }, evidenceLabels))
     : []

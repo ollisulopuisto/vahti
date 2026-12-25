@@ -39,6 +39,8 @@ export function open(path = dbPath, { readOnly = false } = {}) {
     );
     create index if not exists items_ts on items(ts);
     create index if not exists items_thread on items(source, thread, ts);
+    -- "This source since then" is asked by every brief and every pass; without it each one read the source's whole history.
+    create index if not exists items_source_ts on items(source, ts);
     create table if not exists tags (
       item_id text primary key references items(id),
       is_task integer not null,
@@ -128,6 +130,20 @@ export function open(path = dbPath, { readOnly = false } = {}) {
   if (!db.prepare("select 1 from pragma_table_info('tags') where name = 'hint'").get()) db.exec('alter table tags add column hint text; alter table tags add column hint_url text')
   if (!db.prepare("select 1 from pragma_table_info('items') where name = 'source_id'").get()) db.exec('alter table items add column source_id text')
   db.exec('create index if not exists items_source_id on items(source, source_id)')
+  // Which messages came, changed or went, by row number only, so what a reader may see (authorization.mjs) is kept in step
+  // rather than worked out again over the whole vault. A null item means everything has to be checked again.
+  db.exec(`
+    create table if not exists scope_changes (seq integer primary key autoincrement, item integer);
+    create trigger if not exists scope_item_added after insert on items begin insert into scope_changes (item) values (new.rowid); end;
+    create trigger if not exists scope_item_changed after update on items
+      when (old.rowid, old.id, old.source, old.thread, old.meta, old.source_id) is not (new.rowid, new.id, new.source, new.thread, new.meta, new.source_id)
+      begin insert into scope_changes (item) values (old.rowid), (new.rowid); end;
+    create trigger if not exists scope_item_removed after delete on items begin insert into scope_changes (item) values (old.rowid); end;
+    create trigger if not exists scope_forgotten_added after insert on forgotten begin insert into scope_changes (item) values (null); end;
+    create trigger if not exists scope_forgotten_changed after update on forgotten begin insert into scope_changes (item) values (null); end;
+    create trigger if not exists scope_forgotten_removed after delete on forgotten begin insert into scope_changes (item) values (null); end;`)
+  const kept = db.prepare('select min(seq) first, max(seq) last from scope_changes').get()
+  if (kept.last - kept.first > 20000) db.prepare('delete from scope_changes where seq <= ?').run(kept.last - 5000)
   repairText(db)
   repairMailProvenance(db)
   repairCompletionProvenance(db)

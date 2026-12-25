@@ -227,8 +227,8 @@ export function datesOf(plan, from, to) {
 
 export function plans(db, { sources, auth = authorization(sources ?? null) } = {}) {
   db = readScope(db, auth)
-  const rows = db.prepare(`select p.*, i.source, i.thread, i.ts from plans p join items i on i.id = p.item_id
-    where p.is_plan = 1 and i.ts > ? ${offClause()}`).all(now() - KEEP_DAYS * 86400)
+  const rows = db.prepare(`select p.*, i.source, i.thread, i.ts from plans p cross join items i on i.id = p.item_id
+    where p.is_plan = 1 and i.ts > ? ${offClause()} order by i.rowid`).all(now() - KEEP_DAYS * 86400)
   return group(sources ? rows.filter((r) => sources.includes(r.source)) : rows)
 }
 
