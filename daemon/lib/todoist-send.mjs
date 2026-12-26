@@ -5,7 +5,6 @@
 // for the card, never a second guess. Todoist owns the task and its reminders from there: Vahti
 // closes the card with the reason and schedules nothing.
 import { config } from './config.mjs'
-import { now } from './db.mjs'
 import { vaultCall } from './native-vault.mjs'
 import { save } from './settings.mjs'
 import { clockOf, markTask, tasks } from './tasks.mjs'

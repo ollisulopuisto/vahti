@@ -2062,22 +2062,6 @@ struct DoneRow: View {
   }
 }
 
-// Rotate the symbol about its own circle, not its asymmetric image bounds.
-// Use a continuous effect that stops cleanly when refresh ends.
-struct RefreshIcon: View {
-  let spinning: Bool
-
-  var body: some View {
-    if #available(macOS 15, *) {
-      Image(systemName: "arrow.clockwise").symbolEffect(.rotate.wholeSymbol, options: .repeat(.continuous), isActive: spinning)
-    } else if spinning {
-      ProgressView().controlSize(.small)
-    } else {
-      Image(systemName: "arrow.clockwise")
-    }
-  }
-}
-
 // One waiting thing on the home screen: what it is, who's waiting, a quick check-off, and a tap to open it.
 struct HomeRow: View {
   let icon: String
@@ -2288,7 +2272,6 @@ struct ItemPage: View {
   @State private var copied = false
   @State private var handed: String?
   @State private var handedWhy: String?
-  @State private var openWhy: String?
 
   private var timeline: [ContextTimelineEntry] {
     let ctx = store.context.flatMap { $0.item.id == card.id ? $0 : nil }
@@ -2688,25 +2671,5 @@ struct InputBar: View {
     guard !q.isEmpty else { return }
     text = ""
     send(q)
-  }
-}
-
-// A compact chat bubble for an item's context.
-struct MiniBubble: View {
-  let message: Context.Message
-
-  var body: some View {
-    HStack {
-      if message.from_me { Spacer(minLength: 30) }
-      VStack(alignment: message.from_me ? .trailing : .leading, spacing: 1) {
-        if !message.from_me { Text(message.sender ?? "").font(.caption2.weight(.medium)).foregroundStyle(.secondary) }
-        Text(markdown(message.text ?? ""))
-          .font(.caption)
-          .padding(.horizontal, 8).padding(.vertical, 4)
-          .background(RoundedRectangle(cornerRadius: 9).fill(message.from_me ? Color.accentColor.opacity(0.22) : Color.secondary.opacity(0.14)))
-          .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(message.picked ? Color.orange : .clear, lineWidth: 1.2))
-      }
-      if !message.from_me { Spacer(minLength: 30) }
-    }
   }
 }

@@ -43,6 +43,8 @@ function namesFor(disabled) {
   }
   return names
 }
+// Whether a switched-off source has apps to look for in a row; without any, its source alone decides (permitsItem).
+export const offApps = (disabled) => namesFor(disabled).length > 0
 export function permitsItem(item, disabled = capturePolicy().disabled) {
   if (disabled.includes(item.source)) return false
   if (item.source === 'mcp' && !activeMcpSources().includes(item.sourceId || item.source_id)) return false

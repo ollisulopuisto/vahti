@@ -29,12 +29,3 @@ export function callConnected(item) {
   const meta = metaOf(item)
   return Number(meta.seconds) > 0 || meta.talked === true || ['elsewhere', 'answered_elsewhere'].includes(meta.outcome)
 }
-
-// Exact contact IDs take precedence over names, including two different saved people with the same display name.
-export function identitiesMatch(a, b) {
-  const left = identityFor(a), right = identityFor(b)
-  if (!left.known || !right.known) return false
-  const leftCanonical = left.key.startsWith('contact:'), rightCanonical = right.key.startsWith('contact:')
-  if (leftCanonical && rightCanonical) return left.key === right.key
-  return left.aliases.some(alias => right.aliases.includes(alias))
-}

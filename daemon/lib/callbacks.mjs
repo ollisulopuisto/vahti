@@ -150,7 +150,7 @@ export function syncCallbacks(db, { at = now(), resolveContact = contactFor } = 
     from items i left join tags t on t.item_id = i.id left join task_state s on s.item_id = i.id
     where i.source = 'calls' and json_extract(i.meta, '$.kind') = 'callback' and i.ts <= ?
     and coalesce(t.model, '') != 'callback-history'
-    and (i.ts >= ? or s.item_id is null or s.status in ('open', 'snoozed'))`).all(at, at - MAX)
+    and (i.ts >= ? or s.item_id is null or s.status in ('open', 'snoozed')) order by i.source_id, i.rowid`).all(at, at - MAX)
     .filter(row => row.ts > since || !row.status || ['open', 'snoozed'].includes(row.status))
   const index = contactsIndex(raw, resolveContact)
   // A contact can still be recognized when its first raw call has left the window.
@@ -207,11 +207,14 @@ export function syncCallbacks(db, { at = now(), resolveContact = contactFor } = 
       addEvent(key, { type: 'promise', ts: row.ts, order: Number.MAX_SAFE_INTEGER - 1, row })
     }
   }
-  const updateItem = db.prepare('update items set thread = ?, sender = ?, text = ?, meta = ? where id = ?')
+  // Every pass comes here for every card, so a card that already says this is left alone.
+  const updateItem = db.prepare(`update items set (thread, sender, text, meta) = (?1, ?2, ?3, ?4)
+    where id = ?5 and (thread, sender, text, meta) is not (?1, ?2, ?3, ?4)`)
   const tag = db.prepare(`insert into tags (item_id, is_task, due, when_words, amount, urgency, summary, model, tagged_at, second, card, quiet, said)
     values (?, ?, ?, ?, '', 1, ?, 'callback', ?, 1, 'callback', ?, ?)
     on conflict(item_id) do update set is_task = excluded.is_task, due = excluded.due, when_words = excluded.when_words,
-      quiet = excluded.quiet, said = excluded.said where tags.model = 'callback'`)
+      quiet = excluded.quiet, said = excluded.said where tags.model = 'callback'
+      and (is_task, due, when_words, quiet, said) is not (excluded.is_task, excluded.due, excluded.when_words, excluded.quiet, excluded.said)`)
   const fold = db.prepare(`update tags set is_task = 0, model = 'callback-promise' where item_id = ? and is_task = 1 and confirmed is null
     and not exists (select 1 from task_state s where s.item_id = tags.item_id)`)
   const complete = db.prepare(`insert into task_state (item_id, status, changed_at, reason, url)

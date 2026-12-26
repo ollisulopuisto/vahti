@@ -1,7 +1,7 @@
 // The tagger only names the words that carry a date; turning them into a calendar date happens here,
 // because small models are unreliable at weekday arithmetic ("u pon" from a Saturday).
 import { config } from './config.mjs'
-import { MONTH_END, MONTHS, RELATIVE, WEEKDAYS } from './lang.mjs'
+import { MONTH_END, MONTHS, RELATIVE, WEEKDAYS, monthNames } from './lang.mjs'
 
 const plain = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd')
 
@@ -45,7 +45,9 @@ function explicitDate(w, [y, m], months) {
   return null
 }
 
-const CLOCK = /\b(?:(?:[01]?\d|2[0-3])(?:[:.][0-5]\d|h)|24(?:[:.]00|h))\b/
+const CLOCK = /\b(?:(?:[01]?\d|2[0-3])(?:[:.][0-5]\d|h)|24(?:[:.]00|h)|klo?\.?\s*(?:[01]?\d|2[0-4]))\b/
+// "klo 9.10." says it's a time; without the word it would be the 9th of October.
+const SAID_TIME = /\bklo?\.?\s*\d{1,2}(?:[:.]\d{2})?(?:\s*[-–]\s*\d{1,2}(?:[:.]\d{2})?)?\.?/g
 
 // '' when there is no such day.
 function pick(year, month, day, y, m) {
@@ -63,7 +65,7 @@ export function resolveDue(whenWords, modelDue, sentTs, text = '', { weekdays = 
   // Grounding: the words must really be in the message, otherwise the date was invented.
   if (!w || !plain(text).includes(w)) return ''
   const [y, m, d] = localDate(sentTs)
-  const explicit = explicitDate(w, [y, m], months)
+  const explicit = explicitDate(monthNames(w.replace(SAID_TIME, ' ')), [y, m], months)
   // A day that doesn't exist stays no date: neither the other words nor the model gets to guess another one.
   if (explicit !== null) return explicit
   for (const [offset, words] of relative) if (words.some((x) => w.includes(x))) return addDays(y, m, d, offset)

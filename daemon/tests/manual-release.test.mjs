@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 const workflow = readFileSync(new URL('../../.github/workflows/build.yml', import.meta.url), 'utf8')
 const verify = readFileSync(new URL('../../scripts/verify-notarized.sh', import.meta.url), 'utf8')
 test('manual notarized builds fail closed and deliver to Releases, keeping handed-over files a day', () => {
@@ -25,4 +25,31 @@ test('lipo input precedes variadic verify_arch option', () => {
   for (const line of lines) {
     assert.match(line, /^lipo "[^"\n]+" -verify_arch arm64$/)
   }
+})
+
+const root = new URL('../../', import.meta.url)
+const workflows = readdirSync(new URL('.github/workflows/', root)).map((name) => [name, readFileSync(new URL(`.github/workflows/${name}`, root), 'utf8')])
+test('every workflow names the exact version of what it runs, and only publishing may write', () => {
+  assert.ok(workflows.length >= 4)
+  for (const [name, text] of workflows) {
+    // A tag can be moved to other code; a commit cannot.
+    for (const [, used] of text.matchAll(/^\s*(?:- )?uses: *(.+)$/gm)) assert.match(used, /^[\w.-]+\/[\w./-]+@[a-f0-9]{40} # v\d/, `${name}: ${used}`)
+    assert.match(text, /^permissions:\n  contents: read$/m, name)
+    const writes = [...text.matchAll(/^\s+[\w-]+: write\b/gm)].map(([line]) => line.trim())
+    assert.deepEqual(writes, name === 'build.yml' ? ['contents: write'] : [], name)
+  }
+})
+
+test('Node is known to be the Node.js Foundation\'s before the build runs it', () => {
+  const lines = readFileSync(new URL('scripts/package-app.sh', root), 'utf8').split('\n')
+  const checked = lines.findIndex((l) => /^codesign --verify --strict -R .*anchor apple generic.*subject\.OU\] = "HX7739G8FX".*"\$NODE_DIR\/bin\/node" \|\| die /.test(l))
+  const run = lines.findIndex((l) => /^\s*(?:\(.*)?"\$NODE_DIR\/bin\/node" /.test(l))
+  assert.ok(checked > 0 && run > checked, `checked on line ${checked + 1}, run on line ${run + 1}`)
+})
+
+test('in a downloaded Vahti another program can only have it show what opening it shows', () => {
+  const app = readFileSync(new URL('app/main.swift', root), 'utf8')
+  const observer = app.slice(app.indexOf('addObserver(forName: .init("to.sulopuis.vahti.show")'))
+  const first = observer.slice(0, observer.indexOf('else if')).match(/assumeIsolated \{\n(?:\s*\/\/.*\n)*\s*(.*)\n/)[1]
+  assert.equal(first, 'if bundled { viewer.show(page == "/setup" ? page : "/") }')
 })

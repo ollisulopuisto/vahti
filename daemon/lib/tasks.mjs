@@ -323,17 +323,20 @@ export function waiting(db, { days = 7, sources, auth = authorization(sources ??
   db = readScope(db, auth)
   const back = db.prepare(`select 1 from tags t join items i on i.id = t.item_id left join task_state s on s.item_id = i.id
     where i.source = ? and i.thread = ? and i.ts > ? and i.ts <= ? and t.is_task = 1 and (s.status is null or s.status = 'open') limit 1`)
-  return db.prepare(`select i.id, i.source, i.thread, i.ts, i.url, coalesce(t.said, i.text) text, t.summary, s.status
+  return db.prepare(`select i.id, i.source, i.thread, i.ts, i.url, coalesce(t.said, i.text) text, t.summary, s.status, s.reason
     from tags t join items i on i.id = t.item_id left join task_state s on s.item_id = i.id
-    where i.from_me = 1 and t.is_task = 0 and i.ts > ? ${sourceFilter(sources)} order by i.ts desc`).all(now() - days * 86400)
+    where i.from_me = 1 and +t.is_task = 0 and i.ts > ? ${sourceFilter(sources)} order by i.ts desc, i.rowid`).all(now() - days * 86400)
     .flatMap((r) => {
       const m = (r.summary || '').match(ASKS)
       // A name followed by a question or reassurance is not necessarily a request for action.
-      if (!m || /\b(how|what|why|where|when|whether|if|which|who|he|she|they|it|we|you)\b/i.test(m[1]) || (r.status && r.status !== 'open')) return []
+      if (!m || /\b(how|what|why|where|when|whether|if|which|who|he|she|they|it|we|you)\b/i.test(m[1]) || (r.status && !['open', 'looks_done'].includes(r.status))) return []
       if (back.get(r.source, r.thread, r.ts, r.ts + HANDED_BACK)) return []
       const who = /^(someone|them|him|her|the group|everyone)$/i.test(m[1]) ? r.thread : m[1]
-      return [{ id: r.id, source: r.source, thread: r.thread, ts: r.ts, url: r.url, text: r.text, who, what: m[2].replace(/\.$/, '') }]
+      return [{ id: r.id, source: r.source, thread: r.thread, ts: r.ts, url: r.url, text: r.text, who, what: m[2].replace(/\.$/, ''),
+        ...(r.status === 'looks_done' && { reason: r.reason || 'Looks done' }) }]
     })
+    // What still waits comes first; the rest is only there for a yes or no.
+    .sort((a, b) => !!a.reason - !!b.reason)
 }
 
 export function brief(db, { sources, auth = authorization(sources ?? null) } = {}) {

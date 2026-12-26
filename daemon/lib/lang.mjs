@@ -5,7 +5,7 @@
 import { config } from './config.mjs'
 
 const CODES = { english: 'en', croatian: 'hr', serbian: 'hr', bosnian: 'hr', montenegrin: 'hr', german: 'de', spanish: 'es', french: 'fr',
-  italian: 'it', portuguese: 'pt', dutch: 'nl' }
+  italian: 'it', portuguese: 'pt', dutch: 'nl', finnish: 'fi' }
 const envLangs = (process.env.VAHTI_LANGUAGES || '').split(',').map((s) => CODES[s.trim().toLowerCase()] || s.trim().toLowerCase()).filter(Boolean)
 export const langs = [...new Set(['en', ...envLangs, ...config.languages.map((l) => CODES[String(l).toLowerCase().split(/[\s(]/)[0]]).filter(Boolean)])]
 export const speaks = (code) => langs.includes(code)
@@ -29,6 +29,12 @@ const WORDS = {
   it: { balance: ['saldo residuo', 'credito residuo', 'saldo disponibile'], owed: ['scadenza', 'scaduto', 'sollecito', 'da pagare'], done: ['fatto', 'finito', 'sistemato', 'inviato', 'mandato', 'pagato'], paid: ['pagato', 'bonifico fatto'], now: ['adesso', 'subito'], call: ['chiamami'], month: ['fine mese', 'fine del mese'], later: ['chiedimi quando', 'richiedimi', 'ricordamelo quando'] },
   pt: { balance: ['saldo restante', 'saldo disponível', 'saldo disponivel'], owed: ['vencimento', 'vencido', 'em atraso', 'a pagar'], done: ['feito', 'pronto', 'resolvido', 'enviado', 'pago'], paid: ['pago', 'paguei', 'transferi'], now: ['agora'], call: ['me liga', 'liga-me'], month: ['fim do mês', 'fim do mes'], later: ['pergunta-me quando', 'me pergunta quando', 'me lembra quando'] },
   nl: { balance: ['resterend saldo', 'uw saldo', 'beschikbaar saldo'], owed: ['vervaldatum', 'achterstallig', 'betalingsherinnering', 'te betalen'], done: ['klaar', 'gedaan', 'opgelost', 'verstuurd', 'betaald'], paid: ['betaald', 'overgemaakt'], now: ['nu', 'meteen'], call: ['bel me'], month: ['eind van de maand'], later: ['vraag me als', 'vraag me wanneer', 'vraag het me later'] },
+  // "Siirretty" is left out of paid: it's said of a moved appointment as often as of money.
+  fi: { balance: ['jäljellä oleva saldo', 'käytettävissä oleva saldo', 'saldosi on', 'saldo on vähissä'],
+    owed: ['eräpäivä', 'eräpäivään', 'erääntyy', 'erääntynyt', 'erääntyneen', 'maksumuistutus', 'maksukehotus', 'maksamatta', 'maksettava viimeistään'],
+    paid: ['maksettu', 'maksoin', 'maksoimme', 'maksanut', 'maksettiin', 'tilitetty'], now: ['nyt', 'heti', 'saman tien', 'samantien', 'välittömästi'],
+    month: ['kuun loppu', 'kuun lopus', 'kuun viimeinen', 'kuukauden loppu', 'kuukauden lopus'],
+    later: ['kysy', 'ilmoita', 'kerro', 'muistuta', 'muistuta mua', 'muistuta minua', 'laita viestiä', 'pistä viestiä'].flatMap((w) => [`${w} kun`, `${w}, kun`, `${w} sitten kun`, `${w} sitten, kun`]).concat('kysy myöhemmin') },
 }
 
 // A request to relay information makes the relay the task, not the recipient’s underlying work.
@@ -41,6 +47,8 @@ const RELAY = {
   fr: ['dis-lui', 'dis lui', 'demande-lui', 'demande lui', 'rappelle-lui', 'préviens-le', 'previens-le'],
   it: ['digli', 'dille', 'chiedigli', 'chiedile', 'ricordagli', 'ricordale', 'avvisalo', 'avvisala'],
   pt: ['diz-lhe', 'diz pra ele', 'diz pra ela', 'pergunta-lhe', 'avisa ele', 'avisa ela', 'lembra ele', 'lembra ela'],
+  fi: ['kerro', 'sano', 'ilmoita'].flatMap((w) => ['sille', 'hänelle', 'niille', 'heille'].map((x) => `${w} ${x}`))
+    .concat(['siltä', 'häneltä', 'niiltä', 'heiltä'].map((x) => `kysy ${x}`), ['sitä', 'häntä', 'niitä', 'heitä'].map((x) => `muistuta ${x}`)),
   nl: ['zeg hem', 'zeg haar', 'vraag hem', 'vraag haar', 'laat hem weten', 'laat haar weten'],
 }
 for (const [l, list] of Object.entries(RELAY)) if (WORDS[l]) WORDS[l].relay = list
@@ -55,6 +63,8 @@ const SAYS = {
   it: ['dice', 'dicono', 'secondo', 'a quanto pare'],
   pt: ['diz', 'dizem', 'segundo', 'pelos vistos', 'parece que'],
   nl: ['zegt', 'zeggen', 'volgens', 'blijkbaar'],
+  // No "mukaan": besides "according to" it's "along", as in "ota laturi mukaan".
+  fi: ['sanoo', 'sanoi', 'sanovat', 'väittää', 'kuulemma', 'ilmeisesti'],
 }
 for (const [l, list] of Object.entries(SAYS)) if (WORDS[l]) WORDS[l].says = list
 
@@ -76,6 +86,7 @@ const BIRTHDAY = {
   it: ['compleanno', 'compleanni'],
   pt: ['aniversário', 'aniversario', 'aniversários'],
   nl: ['verjaardag', 'verjaardagen', 'jarig'],
+  fi: ['syntymäpäivä', 'syntymäpäivät', 'synttärit'],
 }
 for (const [l, list] of Object.entries(BIRTHDAY)) if (WORDS[l]) WORDS[l].birthday = list
 
@@ -116,14 +127,25 @@ const DATES = {
   nl: { weekdays: [[1, ['maandag']], [2, ['dinsdag']], [3, ['woensdag']], [4, ['donderdag']], [5, ['vrijdag']], [6, ['zaterdag']], [0, ['zondag']]],
     relative: [[2, ['overmorgen']], [1, ['morgen']], [0, ['vandaag', 'vanavond']]],
     months: { jan: 1, feb: 2, mrt: 3, apr: 4, mei: 5, jun: 6, jul: 7, aug: 8, sep: 9, okt: 10, nov: 11, dec: 12 } },
+  // Not the short forms (ma, ti, to, la): "to" is English and "la" is in half the others. Not a bare "huomen" either:
+  // "huomenta" is good morning. Months go by their whole name (FULL_MONTHS): by three letters "mar" would be November
+  // to a Finn and March in English, and "klo 9 maanantaina" the 9th of March.
+  fi: { weekdays: [[1, ['maananta']], [2, ['tiista']], [3, ['keskiviik', 'keskari']], [4, ['torsta']], [5, ['perjanta']], [6, ['lauanta']], [0, ['sunnunta']]],
+    relative: [[2, ['ylihuomen', 'ylihuomis']], [1, ['huomenna', 'huomenis', 'huomenaam', 'huomenillal', 'huomis', 'huominen']], [0, ['tanaan', 'tana iltana', 'tana aamuna', 'tanaiseksi']]],
+    months: {} },
 }
+// Month names that can't go by their first three letters, as the English short form that can.
+const FULL_MONTHS = { fi: [['tammi', 'jan'], ['helmi', 'feb'], ['maalis', 'mar'], ['huhti', 'apr'], ['touko', 'may'], ['kesa', 'jun'], ['heina', 'jul'], ['elo', 'aug'], ['syys', 'sep'], ['loka', 'oct'], ['marras', 'nov'], ['joulu', 'dec']]
+  .map(([name, short]) => [new RegExp(`\\b${name}kuu[a-z]*`, 'g'), short]) }
+export const monthNames = (text, languages = langs) => languages.flatMap((l) => FULL_MONTHS[l] || []).reduce((t, [name, short]) => t.replace(name, short), text)
 export function dateWords(languages = langs) {
   const mine = languages.map(l => DATES[l]).filter(Boolean)
   return {
     weekdays: [1, 2, 3, 4, 5, 6, 0].map(d => [d, mine.flatMap(x => x.weekdays.find(([n]) => n === d)?.[1] || [])]),
     relative: [2, 1, 0].map(o => [o, mine.flatMap(x => x.relative.find(([n]) => n === o)?.[1] || [])]),
     months: Object.assign({}, ...mine.map(x => x.months)),
-    monthEnd: new RegExp(languages.flatMap(l => WORDS[l]?.month || []).map(esc).join('|') || '(?!)'),
+    // From the start of a word: "maaliskuun loppu" is the end of March, not of this month.
+    monthEnd: new RegExp(`(?<![a-z])(?:${languages.flatMap(l => WORDS[l]?.month || []).map(esc).join('|') || '(?!)'})`),
   }
 }
 export const { weekdays: WEEKDAYS, relative: RELATIVE, months: MONTHS, monthEnd: MONTH_END } = dateWords()

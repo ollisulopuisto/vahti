@@ -1,5 +1,5 @@
 // Persist the generation so a collector or another daemon process cannot restore stale facts.
-import { existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { existsSync, writeFileSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { dataDir } from './config.mjs'
 import { forget, readJson } from './file-cache.mjs'

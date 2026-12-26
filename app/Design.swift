@@ -40,7 +40,6 @@ extension Font {
   static let vahtiSmall = Font.system(size: 12)
   static let vahtiLabel = Font.system(size: 12, weight: .medium)         // a section's name above its rows
   static let vahtiCount = Font.system(size: 11, weight: .medium).monospacedDigit()
-  static let vahtiMono = Font.system(size: 11, design: .monospaced)      // only for code-like values
   static let vahtiStat = Font.system(size: 20, weight: .medium).monospacedDigit()
 }
 

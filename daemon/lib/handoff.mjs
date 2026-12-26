@@ -7,11 +7,12 @@ import { aiProvider, codexLink } from './ai-provider.mjs'
 // (the same thing as "check the WhatsApp chat", for any owner). Vahti also names the running session it most likely
 // belongs to, so you know where to paste.
 import { execFileSync, spawn } from './child-process.mjs'
-import { rmSync, chmodSync, existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { rmSync, existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { basename, isAbsolute, resolve } from 'node:path'
 import { CLAUDE, CODEX } from './ask.mjs'
 import { config, home, tmpDir } from './config.mjs'
 import { now } from './db.mjs'
+import { EVIDENCE_RULE, untrustedBlock } from './evidence-trust.mjs'
 import { aboutItem, evidence } from './resolve.mjs'
 import { burstOf, contextFor } from './tagger.mjs'
 import { sent } from './settings.mjs'
@@ -73,8 +74,8 @@ async function belongsTo(db, t, sessions) {
   const res = await modelFetch('/api/chat', {
     method: 'POST', signal: AbortSignal.timeout(60000),
     body: JSON.stringify({ model: config.model, stream: false, think: false, keep_alive: config.keepAlive, options: { temperature: 0 }, messages: [
-      { role: 'system', content: `${N} has AI coding sessions running. Pick the one this task belongs to: the same piece of work, page, article or feature. If none clearly does, pick 0. Reply with only JSON: {"session": number}` },
-      { role: 'user', content: `Task: ${t.summary}\nThe chat just before it:\n${before.join('\n')}\nThe message: "${clip(t.text, 300)}"\n\nSessions:\n${list}` },
+      { role: 'system', content: `${N} has AI coding sessions running. Pick the one this task belongs to: the same piece of work, page, article or feature. If none clearly does, pick 0. Reply with only JSON: {"session": number}\n${EVIDENCE_RULE}` },
+      { role: 'user', content: untrustedBlock({ evidence: `Task: ${t.summary}\nThe chat just before it:\n${before.join('\n')}\nThe message: "${clip(t.text, 300)}"\n\nSessions:\n${list}` }) },
     ] }),
   }).catch(() => null)
   if (!res?.ok) return null

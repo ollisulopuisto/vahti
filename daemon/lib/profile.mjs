@@ -6,6 +6,7 @@ import { currentProfile, profileState, saveProfile } from './profile-state.mjs'
 import { readScope, localAuthorization } from './authorization.mjs'
 import { config } from './config.mjs'
 import { now } from './db.mjs'
+import { EVIDENCE_RULE, untrustedBlock } from './evidence-trust.mjs'
 import { P } from './lang.mjs'
 
 const WEEK = 7 * 86400
@@ -76,11 +77,13 @@ function aliases(db) {
   return [...names].filter((n) => n && n !== N)
 }
 
-async function local(system, user) {
+// What is written here goes into later questions as background, so nothing in a message may steer it: messages, and the
+// profile drafted from them, are data. Only what the owner says to Vahti (`said`) stands outside that.
+async function local(system, evidence, said = '') {
   const res = await modelFetch('/api/chat', {
     method: 'POST', signal: AbortSignal.timeout(180000),
     body: JSON.stringify({ model: config.model, stream: false, think: false, keep_alive: config.keepAlive, options: { temperature: 0.2, num_ctx: 8192 },
-      messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+      messages: [{ role: 'system', content: `${system}\n${EVIDENCE_RULE}` }, { role: 'user', content: `${untrustedBlock({ evidence })}${said && `\n\n${said}`}` }] }),
   })
   if (!res.ok) throw Error(`ollama ${res.status}`)
   return (await res.json()).message.content.trim().replace(/^["']|["']$/g, '')
@@ -174,7 +177,7 @@ export async function learn(q) {
   const p = profile()
   if (!p || said.length < 8 || /\?\s*$/.test(said)) return null
   const generation = profileState().generation
-  const raw = await local(LEARN, `The profile now:\n${profileText()}\n\n${N} just said: "${said}"`)
+  const raw = await local(LEARN, `The profile now:\n${profileText()}`, `${N} just said: "${said}"`)
   if (profileState().generation !== generation) return null
   const out = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] ?? 'null')
   if (!out?.noted) return null

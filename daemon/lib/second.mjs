@@ -5,7 +5,8 @@ import { sidecarToken } from './sidecar-auth.mjs'
 // Second opinion: d1-2B double-checks the messages Qwen marked as tasks. When both agree, the task goes in the brief;
 // when d1 doubts it, it becomes a "maybe". The threshold controls which tasks wait for confirmation.
 import { managedSpawn as spawn } from './child-process.mjs'
-import { existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { config, dataDir } from './config.mjs'
 import { actionCard, replyQuestion } from './owner-action.mjs'
@@ -27,7 +28,14 @@ let child = null
 let log = () => {}
 let hooked = false
 
-export const installed = () => existsSync(SECOND.python) && existsSync(resolve(SECOND.model, 'model.safetensors'))
+// d1 is more than weights: it comes with Python files of its own, which run as it loads. These are the ones Vahti was
+// tested with, by their hashes; with any other it isn't started, and Setup offers the download again.
+const CODE = readFileSync(new URL('../sidecar/d1-model.sha256', import.meta.url), 'utf8').trim().split('\n').map((l) => l.split('  '))
+export const changedCode = (dir = SECOND.model, code = CODE) => code.filter(([hash, file]) => {
+  try { return createHash('sha256').update(readFileSync(resolve(dir, file))).digest('hex') !== hash } catch { return true }
+}).map(([, file]) => file)
+
+export const installed = () => existsSync(SECOND.python) && existsSync(resolve(SECOND.model, 'model.safetensors')) && !changedCode().length
 
 export async function up() {
   try { return (await sidecarFetch('decision', '/health', { signal: AbortSignal.timeout(1500) })).ok } catch { return false }

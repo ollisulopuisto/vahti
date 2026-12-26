@@ -42,13 +42,6 @@ extension Card {
   var chatURL: URL? { safeLink(url) }
   var app: URL? { open_app.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) } }
   var canReply: Bool { chatURL != nil || app != nil }
-  // "Open chat", or the app's name when only the app can be opened ("Open Spark").
-  var openLabel: String {
-    if card == "reply" { return "Reply" }
-    if card == "stalled" { return "Open PR" }
-    if chatURL == nil, let app { return "Open \(FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: ""))" }
-    return "Open chat"
-  }
 
   // When a dated card is due, as a person says it: "today 15:00", "tomorrow", "Fri 14 Nov", "overdue since Mon".
   // Only while it's still to do; nil without a date.
@@ -397,10 +390,10 @@ struct BriefView: View {
               Button("View more") { store.page = .done }.buttonStyle(TextButton()).padding(.vertical, 12)
             }
           }
-          // What you asked others for: quiet, folded away, gone after a week or once they deliver.
+          // What you asked others for: quiet, folded away, gone after a week or once you say it has arrived.
           if let waiting = b.waiting, !waiting.isEmpty {
-            Panel(title: "Waiting on others", count: waiting.count, accessory: { Fold(open: $showWaiting) }) {
-              if showWaiting { ForEach(waiting) { WaitingRow(item: $0) } } else { note("What you asked others for. It lets go after a week, or once they deliver.") }
+            Panel(title: "Waiting on others", count: waiting.filter { $0.reason == nil }.count, accessory: { Fold(open: $showWaiting) }) {
+              if showWaiting { ForEach(waiting) { WaitingRow(item: $0) } } else { note("What you asked others for. It lets go after a week, or once you say it has arrived.") }
             }
           }
           // Tasks the second opinion doubts: out of the way, one click to see.
@@ -781,10 +774,13 @@ struct WaitingRow: View {
           Text("“\(said.replacingOccurrences(of: "\n", with: " / "))”").font(.system(size: 13)).foregroundStyle(Vahti.dim).lineLimit(2)
         }
         Text("you asked in \(item.thread ?? sourceName(item.source)), \(dateLabel(item.ts)) \(timeLabel(item.ts))").font(.vahtiSmall).foregroundStyle(Vahti.faint)
+        if let reason = item.reason { Text(reason).font(.vahtiSmall).foregroundStyle(Vahti.dim).lineLimit(2) }
       }
       Spacer(minLength: 12)
       HStack(spacing: 14) {
-        if let url = safeLink(item.url) { Button("Ping") { LinkPolicy.open(url) }.buttonStyle(PillButton(prominent: true)) }
+        // Vahti only thinks it has arrived: you say so, or that it hasn't.
+        if item.reason != nil { Button("Not yet") { store.mark(id: item.id, "open") }.buttonStyle(TextButton()) }
+        else if let url = safeLink(item.url) { Button("Ping") { LinkPolicy.open(url) }.buttonStyle(PillButton(prominent: true)) }
         Button("Got it") { store.mark(id: item.id, "done") }.buttonStyle(TextButton())
         Button("Drop") { store.mark(id: item.id, "dismissed") }.buttonStyle(TextButton())
       }
@@ -1833,7 +1829,6 @@ struct SetupView: View {
     switch s {
     case "done": IconTile(symbol: "checkmark", tint: .green)
     case "todo": IconTile(symbol: "exclamationmark", tint: .orange)
-    case "later": IconTile(symbol: "clock", tint: Vahti.faint)
     default: IconTile(symbol: "circle.dashed", tint: Vahti.faint)
     }
   }

@@ -7,6 +7,7 @@ import { modelFetch } from './model-provider.mjs'
 // using the latest stated time. Read older chats once, then process new arrivals.
 import { config } from './config.mjs'
 import { resolveDue } from './dates.mjs'
+import { EVIDENCE_RULE, untrustedBlock } from './evidence-trust.mjs'
 import { now } from './db.mjs'
 import { RELATIVE, WEEKDAYS } from './lang.mjs'
 import { offClause } from './settings.mjs'
@@ -23,7 +24,7 @@ const SETTLE = 3 * 60
 const plain = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd')
 // Names a day ("petak", "tomorrow", "9.10.") or a time ("17:00", "u 9h"): only those can set a plan.
 const DAY = new RegExp(`(?<![a-z])(${[...WEEKDAYS.flatMap(([, s]) => s), ...RELATIVE.flatMap(([, w]) => w)].filter((s) => s.length >= 3).map(plain).join('|')})`)
-const TIME = /\b([01]?\d|2[0-3])[:.][0-5]\d\b|\b\d{1,2}\s?h\b|\b\d{1,2}\.\s?\d{1,2}\.|\b\d{1,2}\s*[ap]\.?m\b/i
+const TIME = /\b([01]?\d|2[0-3])[:.][0-5]\d\b|\bklo?\.?\s*\d{1,2}\b|\b\d{1,2}\s?h\b|\b\d{1,2}\.\s?\d{1,2}\.|\b\d{1,2}\s*[ap]\.?m\b/i
 export const mayBePlan = (text) => TIME.test(text) || DAY.test(plain(text))
 
 const N = config.me
@@ -76,6 +77,7 @@ function saysTime(text, hhmm) {
   const free = (x) => { const before = t.slice(0, x.index); return !/[\p{L}\p{N}_#]$/u.test(before) || AT.test(before) }
   if (clocks.filter(free).some((x) => +x[2] === m && says(+x[1], x[3]))) return true
   if (m) return false
+  if ([...t.matchAll(/(?<!\p{L})klo?\.?\s*(\d{1,2})(?![\d:]|\.\d)/giu)].some((x) => says(+x[1]))) return true
   return [...t.matchAll(/(?<![\d.:])(\d{1,2})(?:\s?h|\s*([ap])\.?m)\b/gi)].filter(free).some((x) => says(+x[1], x[2]))
 }
 
@@ -86,7 +88,12 @@ export function parse(raw, item) {
   const out = parseModelJSON(String(raw).match(/\{[\s\S]*\}/)?.[0] ?? 'null', 'PLANS_JSON_INVALID')
   if (!out || typeof out !== 'object') throw failure('PLANS_JSON_INVALID')
   const starts = clock(out.start)
-  const day = resolveDue(String(out.when || ''), '', item.ts, item.text) || (starts && saysTime(item.text, starts) ? isoDay(item.ts) : '')
+  const when = String(out.when || '').trim()
+  // Asked for the exact words, the model sometimes puts them its own way ("ylihuomenna" for "ylihuomiselle"). They count
+  // when the message itself names the same day; another day is made up, and a time in the message doesn't make it today's.
+  const own = resolveDue(when, '', item.ts, when)
+  const day = resolveDue(when, '', item.ts, item.text) || (own ? (resolveDue(item.text, '', item.ts, item.text) === own ? own : '')
+    : starts && saysTime(item.text, starts) ? isoDay(item.ts) : '')
   const what = String(out.what || '').replace(/[."]/g, '').trim().slice(0, 60)
   const yes = out.plan === true && !!day && !!what
   return { item_id: item.id, is_plan: yes ? 1 : 0, what: yes ? what : '', day: yes ? day : '', starts: yes ? starts : '', ends: yes ? clock(out.end) : '',
@@ -97,7 +104,7 @@ export async function read(db, item) {
   const res = await modelFetch('/api/chat', {
     method: 'POST', signal: AbortSignal.timeout(120000),
     body: JSON.stringify({ model: config.model, stream: false, think: false, keep_alive: config.keepAlive, options: { temperature: 0, num_ctx: 4096, num_predict: 100 },
-      messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt(db, item) }] }),
+      messages: [{ role: 'system', content: `${SYSTEM}\n${EVIDENCE_RULE}` }, { role: 'user', content: untrustedBlock({ evidence: prompt(db, item) }) }] }),
   })
   if (!res.ok) throw Error(`model ${res.status}`)
   const raw = (await res.json()).message?.content || ''
@@ -226,8 +233,8 @@ export function datesOf(plan, from, to) {
 
 export function plans(db, { sources, auth = authorization(sources ?? null) } = {}) {
   db = readScope(db, auth)
-  const rows = db.prepare(`select p.*, i.source, i.thread, i.ts from plans p join items i on i.id = p.item_id
-    where p.is_plan = 1 and i.ts > ? ${offClause()}`).all(now() - KEEP_DAYS * 86400)
+  const rows = db.prepare(`select p.*, i.source, i.thread, i.ts from plans p cross join items i on i.id = p.item_id
+    where p.is_plan = 1 and i.ts > ? ${offClause()} order by i.rowid`).all(now() - KEEP_DAYS * 86400)
   return group(sources ? rows.filter((r) => sources.includes(r.source)) : rows)
 }
 

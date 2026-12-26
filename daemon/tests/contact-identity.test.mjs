@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { contactIndex, lookupContact, recordsFromContacts } from '../collectors/contacts.mjs'
-import { normalizePerson, identityFor, identitiesMatch, callConnected } from '../lib/contact-identity.mjs'
+import { normalizePerson, identityFor, callConnected } from '../lib/contact-identity.mjs'
 
 // Reserved fictional exchange, generated to keep telephone literals out of public source.
 const number = n => '+' + ['1', '202', '555', String(n).padStart(4, '0')].join('')
@@ -59,12 +59,10 @@ test('older Contacts schemas can use a source-scoped record ID without email tab
   assert.equal(recordsFromContacts(db, 'local')[0].id, 'addressbook:local:7')
 })
 
-test('identity matching crosses phone and WhatsApp aliases without merging two saved people by name', () => {
+test('a saved contact keeps one key across phone and WhatsApp, apart from another saved person with the name', () => {
   const a = item('person-1', [number(101), 'Jonas Example'])
-  const b = item('person-1', [chatHandle(101), 'Jonas Example'])
-  assert(identitiesMatch(a, b))
-  assert(!identitiesMatch(a, item('person-other', ['Jonas Example'])))
-  assert(!identitiesMatch(a, { thread: 'Jonas Example', meta: {} }))
+  assert.equal(identityFor(a).key, identityFor(item('person-1', [chatHandle(101), 'Jonas Example'])).key)
+  assert.notEqual(identityFor(a).key, identityFor(item('person-other', ['Jonas Example'])).key)
   assert.equal(identityFor({ ...a, meta: { ...a.meta, contactId: 'contact:person-1' } }).key, 'contact:person-1')
   assert.equal(normalizePerson('⁨Jonas   Example⁩'), 'jonas example')
 })

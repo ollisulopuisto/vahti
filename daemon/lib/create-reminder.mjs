@@ -16,7 +16,6 @@ const DATE = /\b(?:(?:on|by|u|do|za)\s+)?(?:day after tomorrow|this evening|this
 // read like Apple does: the next time the clock shows it, so "tomorrow at 7" is 07:00; "pm" or "evening" moves it.
 const EVENING = /\b(?:pm|p\.m\.|evening|tonight|in the evening|afternoon|nave[cč]er|ve[cč]eras|popodne|poslijepodne|uve[cč]e)\b/i
 const MORNING = /\b(?:am|a\.m\.|morning|in the morning|ujutro|jutros)\b/i
-const CLOCK = /(?:\b(?:at|@|around|by|u|oko|do)\s*)?\b([01]?\d|2[0-3])(?:[:.h]([0-5]\d))?\s*(?:h\b|sati\b|o'?clock\b)?\s*(am|pm|a\.m\.|p\.m\.)?(?=\s|$|[,.!?])/i
 export function takeTime(text, at = now(), due = '') {
   const t = String(text)
   const m = t.match(new RegExp(`(?:\\b(?:at|@|around|by|u|oko|do)\\s*)\\b([01]?\\d|2[0-3])(?:[:.h]([0-5]\\d))?\\s*(?:h\\b|sati\\b|o'?clock\\b)?\\s*(am|pm|a\\.m\\.|p\\.m\\.)?(?=\\s|$|[,.!?])|\\b([01]?\\d|2[0-3])[:.]([0-5]\\d)\\b|\\b(1[0-2]|0?[1-9])\\s*(am|pm|a\\.m\\.|p\\.m\\.)(?=\\s|$|[,.!?])`, 'i'))

@@ -7,6 +7,7 @@ import { promisify } from 'node:util'
 import { CLAUDE } from './ask.mjs'
 import { config, tmpDir } from './config.mjs'
 import { now } from './db.mjs'
+import { EVIDENCE_RULE, untrustedBlock } from './evidence-trust.mjs'
 import { recordCompletion, describe, evidence } from './resolve.mjs'
 import { sent } from './settings.mjs'
 import { burstOf, contextFor } from './tagger.mjs'
@@ -25,13 +26,16 @@ const flat = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n)
 
 const SYSTEM = `You help Vahti, an assistant that keeps track of what ${N} owes people. A task from ${N}'s chats is still open. You see the chat it came from and every commit ${N} made in the hours after it, with their pull requests. Decide whether one of them fixed exactly what the chat asks for. People describe the same thing in different words and languages ("blurry preview" may refer to thumbnail resolution), and a pull request often fixes more than its title says, so read the descriptions. Work in the same area that doesn't fix this exact problem doesn't count. If unsure, fixed is false. Reply with only JSON: {"fixed": true or false, "item": the number of the commit or pull request that fixed it, or 0, "why": "at most 15 words, in English"}`
 
+// Everything Claude is given: the question, then the chat, commits and pull requests as data.
+export const asking = (evidence) => `${SYSTEM}\n${EVIDENCE_RULE}\n\n${untrustedBlock({ evidence })}`
+
 export function ask(prompt, binary = CLAUDE) {
   return new Promise((done) => {
     const p = spawn(binary, ['-p', '--model', 'sonnet', '--tools', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence',
       '--output-format', 'json'],
       { cwd: tmpDir, env: {}, stdio: ['pipe', 'pipe', 'ignore'] })
     p.stdin.on('error', () => {})
-    p.stdin.end(`${SYSTEM}\n\n${prompt}`)
+    p.stdin.end(asking(prompt))
     let out = ''
     const timer = setTimeout(() => p.kill(), 180000)
     p.stdout.on('data', (d) => { out += d })
@@ -92,7 +96,7 @@ export async function doubleCheck(db, limit = 1) {
         `From ${t.from_me ? `${N}, a promise` : `${t.sender}, asking ${N}`}, in ${t.thread} (${t.source}), ${clock(t.ts)}: "${flat(t.text, 600)}"\n` +
         (before.length ? `\nThe chat before it:\n${before.join('\n')}\n` : '') + (after.length ? `\nThe chat after it:\n${after.join('\n')}\n` : '') +
         `\nWhat ${N} committed in the ${AFTER / 3600} hours after:\n${items.map((e, i) => `${i + 1}. ${e.text}`).join('\n\n')}`
-      sent(db, 'check', 'claude', SYSTEM + prompt)
+      sent(db, 'check', 'claude', asking(prompt))
       const out = await ask(prompt)
       mark.run(now(), t.id)
       const hit = out?.fixed === true ? items[Number(out.item) - 1] : null

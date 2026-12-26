@@ -61,8 +61,6 @@ summary: at most 12 words, in English, specific about what and for whom.
 Reply with only the JSON object, no other text.`
 
 const ME = `${UP} ${P.SELF} (${P.his} own outgoing message)`
-const who = (item) => (item.from_me ? ME : `${item.sender} (incoming, to ${N})`)
-const label = { whatsapp: 'WhatsApp', imessage: 'iMessage', mail: 'Email', notifications: 'Notification', discord: 'Discord' }
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s)
 
 function fmt(source, where, from, sent, text, context = [], after = [], known = '') {
@@ -573,7 +571,6 @@ const RELAY_TASK = `Someone asked ${N} to pass something on to another person: "
 
 // One narrow question to the model about one message, with the chat before it.
 async function askAbout(system, item, context) {
-  const lines = context.map((c) => `[${c.time}] ${c.from}: ${clip(String(c.text).replace(/\s+/g, ' '), c.long ? 560 : 240)}`).join('\n')
   const res = await modelFetch('/api/chat', {
     method: 'POST', signal: AbortSignal.timeout(120000),
     body: JSON.stringify({ model: config.model, stream: false, think: false, keep_alive: config.keepAlive, options: { temperature: 0, num_ctx: 4096 },
@@ -618,7 +615,6 @@ const mentioned = (text) => names().some((n) => new RegExp(`@${n.replace(/[.*+?^
 const ASKED = `${N} was @mentioned in a group chat. From the message and the chat before it, decide what the sender wants ${N} to do. A request ("ajd im otkazi", "pogledaj ovo", "can you send") counts even if the chat around it is joking; a greeting, a joke with nothing to do, or news is not a request. "Them" ("im", "njima") means whoever the chat is talking about, never the sender. Reply with only JSON: {"asks": true or false, "task": "what ${N} should do, at most 12 words, specific, in English, using only names that appear"}`
 
 async function mentionAsk(item, context) {
-  const lines = context.map((c) => `[${c.time}] ${c.from}: ${clip(String(c.text).replace(/\s+/g, ' '), c.long ? 560 : 240)}`).join('\n')
   const res = await modelFetch('/api/chat', {
     method: 'POST', signal: AbortSignal.timeout(120000),
     body: JSON.stringify({ model: config.model, stream: false, think: false, keep_alive: config.keepAlive, options: { temperature: 0, num_ctx: 4096 },
@@ -711,19 +707,6 @@ export function senderPromise(item, me = owner()) {
   if (IMPERATIVE.test(text.replace(/\blet me\s+/g, 'i will '))) return false
   if (/\b(?:ne|nemrem|necu)\s+(?:(?:ja|to|ga|ih)\s+)*(?:rijesim|rjesim|resim|sredim|popravim|napravim|dodajem|odradim|zavrsim|poslozim|fixam)\b/.test(text)) return false
   return HR_COMMIT.test(text) || EN_COMMIT.test(text) || HR_PRESENT.test(text) || HR_SHORT.test(text)
-}
-
-// Open cards read before the sender-promise rule get it once, without changing the owner's choices.
-export function quietSenderPromises(db) {
-  const me = owner()
-  const save = db.prepare('update tags set quiet = 1 where item_id = ?')
-  let n = 0
-  for (const r of db.prepare(`select i.id, i.source, i.sender, i.from_me, coalesce(t.said, i.text) text from tags t join items i on i.id = t.item_id
-      left join task_state s on s.item_id = i.id where t.is_task = 1 and i.from_me = 0 and s.item_id is null and t.quiet is null
-      and t.confirmed is null and i.ts > ?`).all(now() - 30 * 86400)) {
-    if (senderPromise(r, me)) { save.run(r.id); n++ }
-  }
-  return n
 }
 
 export async function doubleCheck(db, limit = 16) {

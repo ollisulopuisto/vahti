@@ -6,7 +6,6 @@ import { config } from './config.mjs'
 import { save } from './settings.mjs'
 
 const exec = promisify(execFile)
-export const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly'
 export const GMAIL_NOTICE = 'Vahti fetches your Gmail from Google straight to this Mac, read only. Nothing goes to any Vahti server. The refresh token stays in the signed app and its own Keychain item. The daemon holds only a read-only access token in memory, expiring within about an hour. A process running as you could at most obtain that short-lived access token.'
 export async function googleClientID() {
   if (process.env.VAHTI_GOOGLE_CLIENT_ID) return process.env.VAHTI_GOOGLE_CLIENT_ID.trim()
