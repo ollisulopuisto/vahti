@@ -7,6 +7,8 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 
 ## [Unreleased]
 
+## [0.7.42] - 2026-12-27
+
 ### Changed
 - What you asked others for no longer disappears from Waiting on others because the model read an answer in the chat. The line stays, says why it looks done, and you answer Got it or Not yet.
 - Setup no longer waits for Homebrew to say whether Ollama runs, which Vahti doesn't need to know.
