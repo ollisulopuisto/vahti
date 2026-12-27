@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.7.42",
+    "date": "2026-12-27",
+    "title": "Finnish dates, and no more pauses",
+    "summary": "Vahti understands days and times written in Finnish, opens fast in a large vault, and keeps other people's text from steering its model.",
+    "notes": [
+      "Days, dates and times in Finnish are read: huomenna, ensi maanantaille, 5. tammikuuta, klo 18.",
+      "The Brief, search and cards open without a pause in a large vault, also right after a new message.",
+      "What you asked others for stays in Waiting on others until you say it's done. Vahti says why it looks done.",
+      "A plan moved to another day no longer lands on today.",
+      "Chats, invitations and commits are marked as data in the questions Vahti asks its model, so orders hidden in them are harder to pass off as yours.",
+      "Programs Vahti starts but doesn't ship, such as claude and codex, no longer get Vahti's own macOS permissions."
+    ]
+  },
+  {
     "version": "0.7.41",
     "date": "2026-12-24",
     "title": "Probably done, and safer checks",

@@ -1,7 +1,7 @@
 import './owner.mjs'
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, rmSync, existsSync, readFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, rmSync, existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { childEnv, executable, execFileSync, launch } from '../lib/child-process.mjs'
@@ -56,4 +56,14 @@ test('in the packaged app only macOS\'s and Vahti\'s own programs keep Vahti\'s 
   const starts = source.split('\n').filter(l => /child\.(spawn|execFile|execFileSync)\(/.test(l))
   assert.equal(starts.length, 4)
   for (const l of starts) assert.match(l, /\.\.\.launch\(command, args\)/)
+})
+test('nothing starts a program past launch, MCP sources included', () => {
+  const root = new URL('../', import.meta.url)
+  const files = ['lib', 'collectors', 'bin'].flatMap(d => readdirSync(new URL(`${d}/`, root)).filter(f => f.endsWith('.mjs')).map(f => `${d}/${f}`))
+  const read = f => readFileSync(new URL(f, root), 'utf8')
+  // The guard gets a command launch already made, and worker-tree runs only /bin/ps.
+  assert.deepEqual(files.filter(f => /["'](?:node:)?child_process["']/.test(read(f))).sort(), ['lib/child-process.mjs', 'lib/worker-guard.mjs', 'lib/worker-tree.mjs'])
+  const sdk = files.filter(f => read(f).includes('new StdioClientTransport('))
+  assert.deepEqual(sdk, ['lib/mcp-source-worker.mjs'])
+  assert.match(read(sdk[0]), /const \[command, args\] = [^\n]*launch\(source\.command, source\.args\)[\s\S]*new StdioClientTransport\(\{\s*command,\s*args,/)
 })
