@@ -2,7 +2,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { childEnv, executable } from './child-process.mjs'
+import { childEnv, launch } from './child-process.mjs'
 import { validateSource } from './mcp-source-config.mjs'
 import { mcpFetch } from './mcp-source-http.mjs'
 export function sourceEnvironment(explicit = {}) {
@@ -12,8 +12,10 @@ export function sourceEnvironment(explicit = {}) {
 }
 export async function runSource(value, mode = 'call') {
   const source = validateSource(value)
+  // The SDK starts the server itself, so the way out of Vahti's permissions is put in front of it here.
+  const [command, args] = source.url ? [] : launch(source.command, source.args)
   const transport = source.url ? new StreamableHTTPClientTransport(new URL(source.url), { fetch: mcpFetch(source.url) })
-    : new StdioClientTransport({ command: executable(source.command), args: source.args, env: sourceEnvironment(source.env), stderr: 'ignore', maxBufferSize: 2 * 1024 * 1024 })
+    : new StdioClientTransport({ command, args, env: sourceEnvironment(source.env), stderr: 'ignore', maxBufferSize: 2 * 1024 * 1024 })
   const client = new Client({ name: 'vahti-source', version: '1.0.0' }, { capabilities: {} })
   try {
     await client.connect(transport)
