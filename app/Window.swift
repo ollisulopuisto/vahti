@@ -8,7 +8,7 @@ extension Notification.Name {
 }
 
 @MainActor
-final class Viewer: NSObject, NSWindowDelegate {
+final class Viewer: NSObject, NSWindowDelegate, NSMenuItemValidation {
   private var window: NSWindow?
   let store = Store()
 
@@ -59,6 +59,16 @@ final class Viewer: NSObject, NSWindowDelegate {
 
   // macOS convention: Cmd-, opens Settings (the Setup page).
   @objc func showSettings() { show("/setup") }
+
+  @objc func checkUpdates() { updater?.checkNow() }
+
+  // Asked each time the menu opens, so the item names an update that has been found meanwhile.
+  func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    guard item.action == #selector(checkUpdates) else { return true }
+    guard let updater else { return false }
+    item.title = updater.menuTitle
+    return !updater.busy
+  }
 
   func windowWillClose(_ notification: Notification) { NSApp.setActivationPolicy(.accessory) }
 
@@ -112,7 +122,11 @@ final class Viewer: NSObject, NSWindowDelegate {
       m.target = target
       return m
     }
-    submenu("Vahti", [item("About Vahti", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""), .separator(), item("Settings…", #selector(showSettings), ",", target: self), .separator(), item("Hide Vahti", #selector(NSApplication.hide(_:)), "h"), item("Quit Vahti", #selector(quit), "q", target: self)])
+    // Under About, where Mac apps keep it; a build that can't update itself goes without.
+    var about: [NSMenuItem] = [item("About Vahti", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), "")]
+    if bundled && Updater.available { about.append(item("Check for Updates…", #selector(checkUpdates), "", target: self)) }
+    let rest: [NSMenuItem] = [.separator(), item("Settings…", #selector(showSettings), ",", target: self), .separator(), item("Hide Vahti", #selector(NSApplication.hide(_:)), "h"), item("Quit Vahti", #selector(quit), "q", target: self)]
+    submenu("Vahti", about + rest)
     submenu("Edit", [
       item("Undo", Selector(("undo:")), "z"), item("Redo", Selector(("redo:")), "Z"), .separator(),
       item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),

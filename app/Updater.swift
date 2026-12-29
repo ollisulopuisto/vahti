@@ -14,13 +14,16 @@ import SwiftUI
     @Published var version = ""
     @Published var notes = ""
     @Published var phase = Phase.available
+    @Published var pending: String?
   }
 
   static var available: Bool { (Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String)?.isEmpty == false }
 
   let offer = Offer()
-  // A newer Vahti found and not taken: hovering the island brings the card back, and the menu bar says so.
-  private(set) var pending: String?
+  // A newer Vahti found and not taken: hovering the island brings the card back, and the menus and Setup say so.
+  private(set) var pending: String? { didSet { offer.pending = pending } }
+  // What every menu calls it.
+  var menuTitle: String { pending.map { "Update to Vahti \($0)" } ?? "Check for Updates…" }
   // The card's in the middle of an update, so nothing else may take its place.
   var busy: Bool { offer.phase.working }
   // The island shows the card, and puts it away.
@@ -41,7 +44,7 @@ import SwiftUI
     if sparkle.automaticallyChecksForUpdates { sparkle.checkForUpdatesInBackground() }
   }
 
-  // From the menus. Asked for, so it always answers: the update, "you have the latest", or why it couldn't look.
+  // From the menus and Setup. Asked for, so it always answers: the update, "you have the latest", or why it couldn't look.
   func checkNow() {
     if pending != nil, answer != nil { show?(); return }
     sparkle.checkForUpdates()

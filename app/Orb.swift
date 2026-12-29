@@ -1061,7 +1061,7 @@ final class Companion: NSObject {
     m.addItem(.separator())
     add("Open Vahti") { viewer.show("/") }
     add("What's New") { [weak self] in self?.openNotes() }
-    if let u = updater { add(u.pending.map { "Update to Vahti \($0)" } ?? "Check for Updates…") { u.checkNow() } }
+    if let u = updater { add(u.menuTitle) { u.checkNow() } }
     m.addItem(.separator())
     add("Quit Vahti") { viewer.quit() }
     return m
