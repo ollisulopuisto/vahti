@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.7.43",
+    "date": "2026-12-29",
+    "title": "Check for updates, and better masking",
+    "summary": "Look for a new Vahti from the Vahti menu or Setup, and labelled ID numbers are masked in aligned columns too.",
+    "notes": [
+      "Check for Updates… is in the Vahti menu, under About Vahti, and in Setup > System, which shows your version.",
+      "ID numbers, passwords and codes are masked however far they stand from their label. Messages already saved are masked again at the first start."
+    ]
+  },
+  {
     "version": "0.7.42",
     "date": "2026-12-27",
     "title": "Finnish dates, and no more pauses",

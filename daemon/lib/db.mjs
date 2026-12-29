@@ -247,7 +247,8 @@ function redactItem(item) {
 }
 
 // v2: PEM blocks and the wider token set, including keys split across a capture's message lines. v3: ID numbers.
-const TEXT_REPAIR = 'redact-persisted-content-v3'
+// v4: any number of blanks between a label and its value.
+const TEXT_REPAIR = 'redact-persisted-content-v4'
 function repairText(db) {
   db.exec('create table if not exists migrations (id text primary key, at integer not null)')
   if (db.prepare('select 1 from migrations where id = ?').get(TEXT_REPAIR)) return

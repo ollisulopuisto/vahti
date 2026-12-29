@@ -38,13 +38,13 @@ test('startup repairs legacy rows and cached text once, with an idempotent migra
   const snapshot = JSON.stringify(db.prepare('select * from items order by id').all())
   assert.ok(!snapshot.includes(token))
   assert.ok(!JSON.stringify(db.prepare('select * from chats').all()).includes(token))
-  assert.equal(db.prepare("select count(*) n from migrations where id = 'redact-persisted-content-v3'").get().n, 1)
-  const at = db.prepare("select at from migrations where id = 'redact-persisted-content-v3'").get().at
+  assert.equal(db.prepare("select count(*) n from migrations where id = 'redact-persisted-content-v4'").get().n, 1)
+  const at = db.prepare("select at from migrations where id = 'redact-persisted-content-v4'").get().at
   db.close()
   db = open(path)
   try {
     assert.equal(JSON.stringify(db.prepare('select * from items order by id').all()), snapshot)
-    assert.equal(db.prepare("select at from migrations where id = 'redact-persisted-content-v3'").get().at, at)
+    assert.equal(db.prepare("select at from migrations where id = 'redact-persisted-content-v4'").get().at, at)
   } finally { db.close() }
 })
 const pem = ['-----BEGIN RSA PRIVATE KEY-----', 'MIIEowIBAAKCAQEA0', '-----END RSA PRIVATE KEY-----']
@@ -68,7 +68,7 @@ test('the v2 repair masks a PEM split across lines in already-stored metadata', 
   try {
     const stored = JSON.parse(db.prepare("select meta from items where id = 'pem-legacy'").get().meta)
     assert.deepEqual(stored.messages[0].text, ['here', '[PRIVATE KEY]'])
-    assert.equal(db.prepare("select count(*) n from migrations where id = 'redact-persisted-content-v3'").get().n, 1)
+    assert.equal(db.prepare("select count(*) n from migrations where id = 'redact-persisted-content-v4'").get().n, 1)
   } finally { db.close() }
 })
 test('the repair keeps search fingerprints of unchanged messages and drops only redacted ones', () => {
@@ -86,4 +86,16 @@ test('the repair keeps search fingerprints of unchanged messages and drops only 
     assert.deepEqual(db.prepare('select item_id from vectors order by item_id').all().map((r) => r.item_id), ['clean'])
     assert.equal(db.prepare("select meta from items where id = 'clean'").get().meta, '{ "group": false }')
   } finally { db.close() }
+})
+
+test('a number an older version kept, set apart from its label by blanks, is masked at startup', () => {
+  const path = join(dir, 'blanks.db')
+  const number = '8'.repeat(11)
+  let db = open(path)
+  db.exec("update migrations set id = 'redact-persisted-content-v3' where id = 'redact-persisted-content-v4'")
+  db.prepare('insert into items (id,source,ts,thread,text,meta) values (?,?,?,?,?,?)')
+    .run('blanks', 'screen', 1, 'Sam', `OIB:${' '.repeat(9)}${number}`, JSON.stringify({ note: `JMBG${' '.repeat(14)}${number}` }))
+  db.close()
+  db = open(path)
+  try { assert.ok(!JSON.stringify(db.prepare('select * from items').all()).includes(number)) } finally { db.close() }
 })

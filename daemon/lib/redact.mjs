@@ -16,8 +16,9 @@ const luhn = (digits) => {
 // space at the end only in a National Insurance number (the tests carry one of each shape). From Kier 0.8.1.
 const ID_TAIL = String.raw`(?:[.\-+/]\d[A-Z0-9]*){1,6}`
 const ID_VALUE = String.raw`([A-Z]{0,6} ?(?:\d[A-Z0-9]{7,}(?:${ID_TAIL})?|\d[A-Z0-9]*(?:${ID_TAIL}|(?: \d[A-Z0-9]*){1,6})?))`
-// Bounded spaces: a message of nothing but blanks after a label must not keep the daemon busy.
-const ID_SEP = String.raw`(\s{0,5}(?:[:#]|(?<![\p{L}\d])(?:is|ist|je|es|est|on|är)(?![\p{L}\d]))?\s{0,5})`
+// Any number of blanks, as in aligned columns. The second run needs a word or sign before it: two runs side by side
+// would try every split of a message of nothing but blanks, and keep the daemon busy.
+const ID_SEP = String.raw`(\s*(?:(?:[:#]|(?<![\p{L}\d])(?:is|ist|je|es|est|on|är)(?![\p{L}\d]))\s*)?)`
 const ID_NAMES = ['OIB', 'JMBG', 'SSN', String.raw`social security(?: number| no\.?)?`, 'ITIN',
   'Steuer-?ID', 'Steueridentifikationsnummer', 'Steuernummer', 'Sozialversicherungsnummer', 'codice fiscale', 'CPF', 'PESEL', 'BSN', 'burgerservicenummer',
   'num[ée]ro de s[ée]curit[ée] sociale', 'n[úu]mero de (?:la )?seguridad social', 'n[úu]mero de contribuinte',
@@ -51,12 +52,12 @@ const RULES = [
   ['id', new RegExp(String.raw`\b(${ID_CAPITALS.join('|')})${ID_SEP}${ID_VALUE}`, 'gu'), idRule],
   ['password', /\b(password|passwd|lozinka|šifra|sifra|passwort|contraseña|contrasena|mot de passe|wachtwoord|senha|salasana(?:ni|si|nne)?|lösenord(?:et)?|pass|pwd)(\s*[:=]\s*)\S+/gi, (m, label, sep) => `${label}${sep}[PASSWORD]`],
   // "Salasana on vanhentunut" is news about a password, so after "on" only a word with a digit in it is one.
-  ['password', /\b(salasana(?:ni|si|nne)?|lösenord(?:et)?)(\s{1,5}(?:on|är)\s{1,5})(?=\S{0,60}\d)\S+/gi, (m, label, sep) => `${label}${sep}[PASSWORD]`],
+  ['password', /\b(salasana(?:ni|si|nne)?|lösenord(?:et)?)(\s+(?:on|är)\s+)(?=\S{0,60}\d)\S+/gi, (m, label, sep) => `${label}${sep}[PASSWORD]`],
   // Finnish and Swedish codes. "Koodi" and "tunnusluku" are everyday words too, so they count only right before a number.
-  ['code', /\b((?:vahvistus|varmistus|kertakäyttö|kertakirjautumis|kirjautumis|turva|todennus)(?:koodi|tunnus)[a-z]{0,4}|(?:verifierings|engångs|säkerhets|bekräftelse)kod(?:en)?)([^\d\n]{0,30})(\d{4,8})\b(?!\s?(?:€|eur|kn|\$|usd|%))/gi, (m, label, mid) => `${label}${mid}[CODE]`],
-  ['code', /\b((?:koodi|tunnusluku|avainluku)(?:ni|si|nne)?|kod(?:en)?)(\s{0,5}(?::|on\b|är(?=\s))\s{0,5})(\d{4,8})\b(?!\s?(?:€|eur|kn|\$|usd|%))/gi, (m, label, mid) => `${label}${mid}[CODE]`],
+  ['code', /\b((?:vahvistus|varmistus|kertakäyttö|kertakirjautumis|kirjautumis|turva|todennus)(?:koodi|tunnus)[a-z]{0,4}|(?:verifierings|engångs|säkerhets|bekräftelse)kod(?:en)?)([^\d\n]{0,30}[^\S\n]*)(\d{4,8})\b(?!\s?(?:€|eur|kn|\$|usd|%))/gi, (m, label, mid) => `${label}${mid}[CODE]`],
+  ['code', /\b((?:koodi|tunnusluku|avainluku)(?:ni|si|nne)?|kod(?:en)?)(\s*(?::|on\b|är(?=\s))\s*)(\d{4,8})\b(?!\s?(?:€|eur|kn|\$|usd|%))/gi, (m, label, mid) => `${label}${mid}[CODE]`],
   // "kod" alone also means "at" in Croatian, so it only counts as "kod:", "kod je" or "kod za"; money is never a code.
-  ['code', /\b(code|PIN|OTP|TAN|verification|verifikacijski|jednokratni|sigurnosni|bestätigungscode|código|codigo|codice|kod(?=\s*(?::|je\b|za\b)))([^\d\n]{0,30})(\d{4,8})\b(?!\s?(?:€|eur|kn|\$|usd|%))/gi, (m, label, mid) => `${label}${mid}[CODE]`],
+  ['code', /\b(code|PIN|OTP|TAN|verification|verifikacijski|jednokratni|sigurnosni|bestätigungscode|código|codigo|codice|kod(?=\s*(?::|je\b|za\b)))([^\d\n]{0,30}[^\S\n]*)(\d{4,8})\b(?!\s?(?:€|eur|kn|\$|usd|%))/gi, (m, label, mid) => `${label}${mid}[CODE]`],
   // Not after @, / or =: WhatsApp mentions and tweet or video ids are long numbers too.
   ['card', /(?<![@/=#\w])(?:\d[ -]?){12,18}\d(?![\w/])/g, (m) => (luhn(m.replace(/\D/g, '')) ? '[CARD]' : m)],
 ]

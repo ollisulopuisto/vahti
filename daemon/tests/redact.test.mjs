@@ -57,8 +57,21 @@ test('a Finnish personal identity code is masked with or without its label', () 
     assert.deepEqual(redact(s), { text: s, found: [] }, s)
 })
 
+test('any number of blanks between a label and its value still masks it', () => {
+  const id = '8'.repeat(11)
+  for (const gap of [1, 5, 6, 7, 11, 12, 40, 400].map((n) => ' '.repeat(n)).concat('\t'.repeat(8), '\u00a0'.repeat(8))) {
+    for (const label of ['OIB', 'OIB:', 'JMBG', 'JMBG:', 'SSN is', 'hetu on', 'DNI', 'NINO:']) {
+      assert.equal(redact(label + gap + id).text, label + gap + '[ID]', JSON.stringify(label + gap))
+      assert.equal(redact(label.replace(/ |(?=:)|$/, gap) + ' ' + id).text.includes(id), false, JSON.stringify(label + gap))
+    }
+    assert.equal(redact('salasana on' + gap + 'kesa2026').text, 'salasana on' + gap + '[PASSWORD]')
+    for (const label of ['koodi:', 'koodi on', 'PIN:', 'vahvistuskoodi']) assert.equal(redact(label + gap + '482913').text, label + gap + '[CODE]')
+  }
+})
+
 test('a label followed by a long run of blanks is read quickly', () => {
   const started = performance.now()
+  for (const label of ['OIB:', 'NINO', 'DNI is', 'koodi:', 'PIN']) redact(label + ' '.repeat(40000) + 'x')
   for (const label of ['hetu', 'salasana', 'salasana on', 'koodi', 'vahvistuskoodi']) redact(label + ' '.repeat(40000) + 'x')
   assert.ok(performance.now() - started < 1000)
 })
