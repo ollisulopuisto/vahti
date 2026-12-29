@@ -690,7 +690,7 @@ final class Bar: NSObject, NSMenuDelegate {
     menu.addItem(entry("Setup", #selector(openSetup)))
     if let u = MainActor.assumeIsolated({ updater }) {
       menu.addItem(.separator())
-      menu.addItem(entry(MainActor.assumeIsolated { u.pending.map { "Update to Vahti \($0)" } ?? "Check for Updates…" }, #selector(checkUpdates)))
+      menu.addItem(entry(MainActor.assumeIsolated { u.menuTitle }, #selector(checkUpdates)))
     }
     menu.addItem(.separator())
     menu.addItem(entry("Quit Vahti", #selector(quitVahti)))

@@ -1402,6 +1402,39 @@ struct Flow: Layout {
 
 // MARK: Setup
 
+// Which Vahti this is, and a look for a newer one. The answer shows here as well as on the card beside the island.
+private struct UpdatesPanel: View {
+  let updater: Updater
+  @ObservedObject var offer: Updater.Offer
+
+  private var detail: String {
+    switch offer.phase {
+    case .downloading: return "Downloading Vahti \(offer.version). Vahti restarts on its own when it's in."
+    case .installing: return "Installing Vahti \(offer.version)."
+    case let .failed(why): return why
+    case .latest: return "You have the latest Vahti."
+    case .available: return offer.pending.map { "Vahti \($0) is out." } ?? "Looks for a newer Vahti every six hours."
+    }
+  }
+
+  var body: some View {
+    Panel(title: "Updates", footer: "Vahti asks GitHub whether a newer version is out. It downloads and installs one only when you click Update.") {
+      HStack(alignment: .center, spacing: 14) {
+        IconTile(symbol: "arrow.down.circle")
+        VStack(alignment: .leading, spacing: 2) {
+          Text("Vahti \(updater.current)").font(.vahtiCardTitle)
+          Text(detail).font(.system(size: 12.5)).foregroundStyle(Vahti.dim).fixedSize(horizontal: false, vertical: true)
+        }
+        Spacer(minLength: 12)
+        Button(updater.menuTitle) { updater.checkNow() }
+          .buttonStyle(PillButton(prominent: offer.pending != nil))
+          .disabled(offer.phase.working)
+      }
+      .padding(.vertical, 11)
+    }
+  }
+}
+
 struct SetupView: View {
   @Environment(Store.self) var store
   // Read by the island (Companion in Orb.swift), which follows changes as they're made.
@@ -1438,7 +1471,7 @@ struct SetupView: View {
       case .sources: "Choose what Vahti reads and what it adds to Calendar and Reminders."
       case .you: "Help Vahti understand you, the people you work with, and your chats."
       case .appearance: "Make the island, sounds, and shortcuts feel right for you."
-      case .system: "Local models, optional online helpers, and troubleshooting."
+      case .system: "Updates, local models, optional online helpers, and troubleshooting."
       }
     }
   }
@@ -1691,6 +1724,7 @@ struct SetupView: View {
   }
 
   @ViewBuilder private var systemSettings: some View {
+    if let updater { UpdatesPanel(updater: updater, offer: updater.offer) }
       // What the site promises, shown live: what Vahti read, the model doing it here, and what left this Mac.
       if let p = store.privacy {
         VStack(alignment: .leading, spacing: 10) {

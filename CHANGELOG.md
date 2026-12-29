@@ -7,6 +7,9 @@ and this project adheres to [Calendar Versioning](https://calver.org/).
 
 ## [Unreleased]
 
+### Added
+- Check for Updates… is also in the Vahti menu, under About Vahti, and in Setup > System, which shows the version you have and the answer. It was only in the menu bar item's and the orb's own menus.
+
 ## [0.7.42] - 2026-12-27
 
 ### Changed
